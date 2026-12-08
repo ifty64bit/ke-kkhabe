@@ -27,7 +27,7 @@ const createdAt = () =>
 
 const userRef = (name: string) => text(name).references(() => user.id);
 
-/** Master catalog of breakfast items. Never hard-deleted once used; archive instead. */
+/** Master catalog of food items. Never hard-deleted once used; archive instead. */
 export const item = sqliteTable('item', {
 	id: id(),
 	name: text('name').notNull().default(''),
@@ -40,7 +40,7 @@ export const item = sqliteTable('item', {
 export const DAY_STATUSES = ['draft', 'open', 'closed', 'finalized'] as const;
 export type DayStatus = (typeof DAY_STATUSES)[number];
 
-/** One breakfast day. `date` is YYYY-MM-DD in Asia/Dhaka. */
+/** One meal on a date (breakfast, lunch, ...). `date` is YYYY-MM-DD in Asia/Dhaka. */
 export const day = sqliteTable(
 	'day',
 	{
@@ -128,7 +128,7 @@ export const orderLine = sqliteTable(
 	]
 );
 
-/** Who paid the shop for a day's breakfast. Sum must equal the day's total at finalize. */
+/** Who paid the shop for a meal. Sum must equal the day's total at finalize. */
 export const billPayment = sqliteTable(
 	'bill_payment',
 	{

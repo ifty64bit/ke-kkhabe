@@ -1,6 +1,6 @@
 # Ke Khabe
 
-Office breakfast order management. Every day, each person answers "Aj khaben?", the manager sets the price for the day's items, and each person's due amount builds up into a monthly report.
+Office meal order management (breakfast, lunch, snacks and more). For each meal, each person answers "Aj khaben?", the manager sets the price for the meal's items, and each person's due amount builds up into a monthly report.
 
 ## Stack
 

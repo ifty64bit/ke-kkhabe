@@ -1,6 +1,6 @@
 # Ke Khabe: Requirements (v1)
 
-Office breakfast ordering with a shared expense ledger. Each working day, members answer **"Aj khaben?"** by picking items. A member buys the food, the manager enters the actual prices and who paid, and everyone's balance updates. Members can see who owes whom.
+Office meal ordering (breakfast, lunch, snacks and more) with a shared expense ledger. For each meal, members answer **"Aj khaben?"** by picking items. A member buys the food, the manager enters the actual prices and who paid, and everyone's balance updates. Members can see who owes whom.
 
 ## Roles
 
@@ -23,6 +23,15 @@ Office breakfast ordering with a shared expense ledger. Each working day, member
 - Items are never hard-deleted once used. They are archived instead.
 - An item has one name (no separate Bangla/English names). Units come from bilingual presets.
 - Prices are not part of the catalog; they are entered per day.
+
+## Meals
+
+- A date can have several meals. A manager starts each one by naming it: one of the presets নাস্তা / Breakfast, দুপুরের খাবার / Lunch, বিকেলের নাস্তা / Snacks, রাতের খাবার / Dinner, or a custom name (up to 40 characters).
+- Each name can be used once per date, ignoring case (typing "Lunch" or "দুপুরের খাবার" picks the Lunch preset).
+- Every meal is independent: its own menu, status, orders, delivery fee, discount, payers and charges. Everything under "Daily flow" below applies to each meal on its own.
+- A meal's name can't be changed after it starts; cancel it and start it again.
+- The Today screen shows today's meals in the order they were started; a finalized meal collapses to one line with the member's cost.
+- When starting a meal, the item checklist starts from the last earlier meal with the same name.
 
 ## Daily flow
 
@@ -58,7 +67,7 @@ A day moves through these states:
 
 - **Balances**: every member's current net balance plus suggested settle-up transfers.
 - **Monthly report** per member: a calendar of the month's days. Each day shows whether the member ate, skipped or did not answer; opening a day shows its items, quantities, charge and any bill payment. A member sees only their own report; a manager can switch between their own and everyone's.
-- **Monthly overview** (managers): every member's days eaten and charges for the month, with office totals for days with breakfast, charged and paid.
+- **Monthly overview** (managers): every member's days eaten and charges for the month, with office totals for days with any meal, charged and paid. A date with several meals is one square; opening it shows each meal separately.
 
 ## UI
 
@@ -69,11 +78,11 @@ A day moves through these states:
 ## Notifications
 
 - Browser/PWA push notifications for five events:
-  - breakfast is open for today ("আজ খাবেন?"),
+  - a meal is open for today ("আজ খাবেন?", naming the meal),
   - today is finalized, with that member's own charge,
   - a settlement where they are the receiver is waiting for their approval,
   - a settlement they recorded is approved or rejected,
-  - breakfast has arrived: a manager taps "নাস্তা চলে এসেছে" once the day is closed or finalized, and everyone eating today is told. It can be sent once per day.
+  - the food has arrived: a manager taps "{meal} চলে এসেছে" once the meal is closed or finalized, and everyone eating that meal is told. It can be sent once per meal.
 - Each member chooses per event whether to receive it. The choice applies to all of their devices.
 - Each device is turned on or off on its own from the Notifications page.
 - Works on Android and desktop browsers. On iPhone, notifications require the app to be installed to the home screen (iOS 16.4+).

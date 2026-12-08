@@ -29,6 +29,7 @@
 
 	const status = $derived(data.day?.status ?? null);
 	const dayId = $derived(data.day?.id ?? '');
+	const mealName = $derived(data.day ? i18n.meal(data.day.meal) : '');
 
 	// --- meal switcher
 	const statusKey = (s: string): MessageKey =>
@@ -255,7 +256,10 @@
 	<Card class="mt-4">
 		{#if data.foodArrivedAt}
 			<p class="text-sm text-muted">
-				{i18n.t('manage.arrived.sent', { time: i18n.time(data.foodArrivedAt) })}
+				{i18n.t('manage.arrived.sent', {
+					meal: mealName,
+					time: i18n.time(data.foodArrivedAt)
+				})}
 			</p>
 		{:else}
 			<form
@@ -265,7 +269,7 @@
 				class="flex flex-col gap-2"
 			>
 				<input type="hidden" name="dayId" value={dayId} />
-				<Button type="submit">{i18n.t('manage.arrived.cta')}</Button>
+				<Button type="submit">{i18n.t('manage.arrived.cta', { meal: mealName })}</Button>
 				<p class="text-sm text-muted">{i18n.t('manage.arrived.hint')}</p>
 			</form>
 		{/if}
