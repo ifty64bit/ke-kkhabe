@@ -46,6 +46,8 @@ export const day = sqliteTable(
 	{
 		id: id(),
 		date: text('date').notNull(),
+		/** Meal type: a preset key (breakfast/lunch/snacks/dinner) or a custom name. */
+		meal: text('meal').notNull().default('breakfast'),
 		status: text('status', { enum: DAY_STATUSES }).notNull().default('draft'),
 		note: text('note'),
 		/** Delivery fee for the day (poisha), split equally among everyone who ate. Validated >= 0 in the app. */
@@ -57,7 +59,7 @@ export const day = sqliteTable(
 		finalizedAt: integer('finalized_at', { mode: 'timestamp_ms' }),
 		finalizedBy: userRef('finalized_by')
 	},
-	(t) => [uniqueIndex('day_date_uq').on(t.date)]
+	(t) => [uniqueIndex('day_date_meal_uq').on(t.date, t.meal)]
 );
 
 /** Items offered on a day, with what each cost in total (entered after buying; prices vary by day and shop). */
