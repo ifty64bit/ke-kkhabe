@@ -45,7 +45,7 @@ finalize → the bill is paid.
 
 - `day.meal` text, not null. The value is a preset key (`breakfast`, `lunch`, `snacks`,
   `dinner`) or a custom name a manager typed (trimmed, 1–40 chars).
-- Drop `day_date_uq`; add `day_date_meal_uq` on `(date, lower(meal))`. Starting a meal that
+- Drop `day_date_uq`; add `day_date_meal_uq` on `(date, meal)`; the app treats names case-insensitively (presets via `normalizeMeal`, custom names by comparing lowercased against today's meals). Starting a meal that
   already exists today fails with "this meal is already open today".
 - Display: preset keys translate through i18n (`meal.breakfast` = নাস্তা / Breakfast,
   `meal.lunch` = দুপুরের খাবার / Lunch, `meal.snacks` = বিকেলের নাস্তা / Snacks,
