@@ -343,7 +343,6 @@ export const en: Record<MessageKey, string> = {
 		"Everyone's orders for today will be removed and nobody will be charged. You can start the day again later.",
 	'manage.cancel.confirm': 'Yes, cancel',
 
-	'manage.error.exists': "Today's day has already been started.",
 	'manage.error.mealExists': 'This meal has already been started today.',
 	'manage.error.status': "The day's state changed. Refresh the page and try again.",
 	'manage.arrived.cta': 'Breakfast is here',

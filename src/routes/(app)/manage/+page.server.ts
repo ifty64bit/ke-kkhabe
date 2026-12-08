@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { and, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { dhakaToday } from '#lib/date.ts';
 import { normalizeMeal } from '#lib/meal.ts';
@@ -11,7 +11,7 @@ import type { MessageKey } from '#lib/i18n/index.ts';
 import { validateFinalize } from '#lib/server/finalize.ts';
 import { chargesForDay } from '#lib/server/charges.ts';
 import { requireManager } from '#lib/server/guards.ts';
-import { mealTaken, pickMeal, todaysDay } from '#lib/server/meals.ts';
+import { lastItemsByMeal, mealTaken, pickMeal, todaysDay } from '#lib/server/meals.ts';
 import { queueNotify } from '#lib/server/push/index.ts';
 import { arrivedRecipients, finalizedRecipients } from '#lib/server/push/recipients.ts';
 import {
@@ -54,7 +54,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const db = locals.db;
 	const date = dhakaToday();
 
-	const [todays, catalog, allUsers] = await Promise.all([
+	const [todays, catalog, allUsers, earlierDays] = await Promise.all([
 		db.select().from(day).where(eq(day.date, date)).orderBy(day.createdAt),
 		db
 			.select({ id: item.id, name: item.name, unitBn: item.unitBn, unitEn: item.unitEn })
@@ -64,29 +64,43 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		db
 			.select({ id: user.id, name: user.name, image: user.image, active: user.active })
 			.from(user)
-			.orderBy(user.name)
+			.orderBy(user.name),
+		// The 60 most recent earlier days: enough for each meal type's checklist to find its last day.
+		db
+			.select({ id: day.id, meal: day.meal, date: day.date, createdAt: day.createdAt })
+			.from(day)
+			.where(lt(day.date, date))
+			.orderBy(desc(day.date), desc(day.createdAt))
+			.limit(60)
 	]);
+
+	const earlierItems =
+		earlierDays.length > 0
+			? await db
+					.select({ dayId: dayItem.dayId, itemId: dayItem.itemId })
+					.from(dayItem)
+					.where(
+						inArray(
+							dayItem.dayId,
+							earlierDays.map((d) => d.id)
+						)
+					)
+			: [];
+	const earlierDayOf = new Map(earlierDays.map((d) => [d.id, d]));
+	// Each meal's checklist starts from its own newest earlier day, computed whether or not one is shown.
+	const lastItems = lastItemsByMeal(
+		earlierItems.flatMap((r) => {
+			const d = earlierDayOf.get(r.dayId);
+			return d
+				? [{ dayId: r.dayId, meal: d.meal, date: d.date, createdAt: d.createdAt, itemId: r.itemId }]
+				: [];
+		})
+	);
 
 	const meals = todays.map((d) => ({ id: d.id, meal: d.meal, status: d.status }));
 	const today = pickMeal(todays, url.searchParams.get('day'));
 
-	// The item checklist starts from the newest earlier day with the same meal, not the newest overall.
-	const [lastSameMeal] = today
-		? await db
-				.select({ id: day.id })
-				.from(day)
-				.where(and(eq(day.meal, today.meal), ne(day.date, date)))
-				.orderBy(desc(day.date), desc(day.createdAt))
-				.limit(1)
-		: [];
-
-	const [lastDayItems, responses, lines] = await Promise.all([
-		lastSameMeal
-			? db
-					.select({ itemId: dayItem.itemId })
-					.from(dayItem)
-					.where(eq(dayItem.dayId, lastSameMeal.id))
-			: Promise.resolve([]),
+	const [responses, lines] = await Promise.all([
 		today
 			? db
 					.select({
@@ -123,7 +137,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			people: [],
 			counts: { yes: 0, no: 0, noAnswer: 0 },
 			shareWarnings: [],
-			lastDayItems: lastDayItems.map((r) => r.itemId),
+			lastItemsByMeal: lastItems,
 			payments: null,
 			charges: null,
 			grandTotal: null
@@ -270,7 +284,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		people,
 		shareWarnings,
 		counts,
-		lastDayItems: lastDayItems.map((r) => r.itemId),
+		lastItemsByMeal: lastItems,
 		payments: paymentRows.length > 0 || today.status === 'finalized' ? paymentRows : null,
 		charges,
 		grandTotal: charges ? charges.reduce((a, c) => a + c.amount, 0) : null,
@@ -317,7 +331,7 @@ export const actions: Actions = {
 			]);
 		} catch (e) {
 			// Another manager started the same meal first; the unique index on (date, meal) caught it.
-			if (e instanceof Error && /UNIQUE|day_date_meal_uq/i.test(e.message))
+			if (e instanceof Error && /day_date_meal_uq|day\.date, day\.meal/i.test(e.message))
 				return failKey(409, 'manage.error.mealExists');
 			throw e;
 		}

@@ -23,8 +23,8 @@
 
 	const status = $derived(data.day?.status ?? null);
 
-	// --- start form (no day yet): defaults to the most recent day's items
-	const defaultStart = () => data.lastDayItems;
+	// --- start form (no day yet): defaults to the last breakfast day's items
+	const defaultStart = () => data.lastItemsByMeal.breakfast ?? [];
 	let startSel = $state<string[]>(defaultStart());
 	const toggleStart = (id: string, on: boolean) =>
 		(startSel = on ? [...startSel, id] : startSel.filter((x) => x !== id));
