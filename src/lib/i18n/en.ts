@@ -256,8 +256,10 @@ export const en: Record<MessageKey, string> = {
 	'manage.day.finalizeCta': 'Finalize the bill',
 
 	'manage.start.pickItems': "Pick today's menu",
+	'manage.start.pickMeal': 'Which meal?',
 	'manage.start.submit': 'Start taking orders',
 	'manage.start.error.none': 'Pick at least one item.',
+	'manage.start.error.meal': 'Pick which meal this is.',
 
 	'manage.menu.title': "Today's menu",
 	'manage.menu.description': 'Add new items, or untick anything that is not available.',
@@ -342,6 +344,7 @@ export const en: Record<MessageKey, string> = {
 	'manage.cancel.confirm': 'Yes, cancel',
 
 	'manage.error.exists': "Today's day has already been started.",
+	'manage.error.mealExists': 'This meal has already been started today.',
 	'manage.error.status': "The day's state changed. Refresh the page and try again.",
 	'manage.arrived.cta': 'Breakfast is here',
 	'manage.arrived.hint': 'Everyone eating today gets a notification. You can send it once a day.',

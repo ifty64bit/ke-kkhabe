@@ -252,8 +252,10 @@ export const bn = {
 	'manage.day.finalizeCta': 'হিসাব চূড়ান্ত করুন',
 
 	'manage.start.pickItems': 'আজকের মেনু বেছে নিন',
+	'manage.start.pickMeal': 'কোন খাবার?',
 	'manage.start.submit': 'অর্ডার নেওয়া শুরু করুন',
 	'manage.start.error.none': 'অন্তত একটা আইটেম বেছে নিন।',
+	'manage.start.error.meal': 'কোন খাবার, সেটা বেছে নিন।',
 
 	'manage.menu.title': 'আজকের মেনু',
 	'manage.menu.description': 'নতুন আইটেম যোগ করুন, আর যা পাওয়া যাচ্ছে না সেটার টিক তুলে দিন।',
@@ -336,6 +338,7 @@ export const bn = {
 	'manage.cancel.confirm': 'হ্যাঁ, বাতিল করুন',
 
 	'manage.error.exists': 'আজকের দিন আগেই শুরু হয়ে গেছে।',
+	'manage.error.mealExists': 'এই খাবারটা আজ আগেই শুরু হয়ে গেছে।',
 	'manage.error.status': 'দিনের অবস্থা বদলে গেছে। পাতাটা রিফ্রেশ করে আবার করুন।',
 	'manage.arrived.cta': 'নাস্তা চলে এসেছে',
 	'manage.arrived.hint': 'যাঁরা আজ খাচ্ছেন, সবাইকে নোটিফিকেশন যাবে। দিনে একবারই পাঠানো যায়।',

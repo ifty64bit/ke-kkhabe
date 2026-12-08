@@ -1,7 +1,8 @@
 import { fail } from '@sveltejs/kit';
-import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { dhakaToday } from '#lib/date.ts';
+import { normalizeMeal } from '#lib/meal.ts';
 import { formatTaka, type Poisha } from '#lib/money.ts';
 import { pricePerPiece, toBuy } from '#lib/quantity.ts';
 import { openShares, shareHolders, topUpLeftovers } from '#lib/sharing.ts';
@@ -10,6 +11,7 @@ import type { MessageKey } from '#lib/i18n/index.ts';
 import { validateFinalize } from '#lib/server/finalize.ts';
 import { chargesForDay } from '#lib/server/charges.ts';
 import { requireManager } from '#lib/server/guards.ts';
+import { mealTaken, pickMeal, todaysDay } from '#lib/server/meals.ts';
 import { queueNotify } from '#lib/server/push/index.ts';
 import { arrivedRecipients, finalizedRecipients } from '#lib/server/push/recipients.ts';
 import {
@@ -31,12 +33,6 @@ const failKey = (status: number, key: MessageKey) => fail(status, { messageKey: 
 const runBatch = (db: Db, statements: BatchItem<'sqlite'>[]) =>
 	db.batch(statements as unknown as Parameters<Db['batch']>[0]);
 
-/** Today's day row, or null when the day hasn't started. */
-async function todayFor(db: Db) {
-	const [today] = await db.select().from(day).where(eq(day.date, dhakaToday())).limit(1);
-	return today ?? null;
-}
-
 /** When "food is here" was sent for this day, if it was. Sent at most once per day. */
 async function foodArrivedAtFor(db: Db, dayId: string) {
 	const [row] = await db
@@ -53,13 +49,13 @@ async function foodArrivedAtFor(db: Db, dayId: string) {
 	return row?.at ?? null;
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const me = requireManager(locals);
 	const db = locals.db;
 	const date = dhakaToday();
 
-	const [today, catalog, allUsers, [lastDay]] = await Promise.all([
-		todayFor(db),
+	const [todays, catalog, allUsers] = await Promise.all([
+		db.select().from(day).where(eq(day.date, date)).orderBy(day.createdAt),
 		db
 			.select({ id: item.id, name: item.name, unitBn: item.unitBn, unitEn: item.unitEn })
 			.from(item)
@@ -68,13 +64,28 @@ export const load: PageServerLoad = async ({ locals }) => {
 		db
 			.select({ id: user.id, name: user.name, image: user.image, active: user.active })
 			.from(user)
-			.orderBy(user.name),
-		db.select({ id: day.id }).from(day).orderBy(desc(day.date)).limit(1)
+			.orderBy(user.name)
 	]);
 
+	const meals = todays.map((d) => ({ id: d.id, meal: d.meal, status: d.status }));
+	const today = pickMeal(todays, url.searchParams.get('day'));
+
+	// The item checklist starts from the newest earlier day with the same meal, not the newest overall.
+	const [lastSameMeal] = today
+		? await db
+				.select({ id: day.id })
+				.from(day)
+				.where(and(eq(day.meal, today.meal), ne(day.date, date)))
+				.orderBy(desc(day.date), desc(day.createdAt))
+				.limit(1)
+		: [];
+
 	const [lastDayItems, responses, lines] = await Promise.all([
-		lastDay && lastDay.id !== today?.id
-			? db.select({ itemId: dayItem.itemId }).from(dayItem).where(eq(dayItem.dayId, lastDay.id))
+		lastSameMeal
+			? db
+					.select({ itemId: dayItem.itemId })
+					.from(dayItem)
+					.where(eq(dayItem.dayId, lastSameMeal.id))
 			: Promise.resolve([]),
 		today
 			? db
@@ -104,6 +115,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		return {
 			meId: me.id,
 			date,
+			meals,
 			day: null,
 			menu: [],
 			items: catalog,
@@ -239,8 +251,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		meId: me.id,
 		date,
+		meals,
 		day: {
 			id: today.id,
+			meal: today.meal,
 			status: today.status,
 			deliveryFee: today.deliveryFee,
 			discount: today.discount
@@ -265,13 +279,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
-	/** Open today with the ticked items. */
+	/** Open today's meal with the ticked items. */
 	start: async ({ locals, request }) => {
 		const me = requireManager(locals);
 		const db = locals.db;
-		if (await todayFor(db)) return failKey(409, 'manage.error.exists');
 
 		const form = await request.formData();
+		const meal = normalizeMeal(String(form.get('meal') ?? ''));
+		if (!meal) return failKey(400, 'manage.start.error.meal');
+
 		const ids = form.getAll('itemId').map(String);
 		if (ids.length === 0) return failKey(400, 'manage.start.error.none');
 		const unique = [...new Set(ids)];
@@ -282,17 +298,27 @@ export const actions: Actions = {
 			.where(and(inArray(item.id, unique), eq(item.archived, false)));
 		if (allowed.length !== unique.length) return failKey(400, 'manage.error.invalid');
 
-		const dayId = crypto.randomUUID();
 		const date = dhakaToday();
+		// Presets normalize, but custom names are compared ignoring case across today's meals.
+		const existing = await db.select({ meal: day.meal }).from(day).where(eq(day.date, date));
+		if (
+			mealTaken(
+				existing.map((d) => d.meal),
+				meal
+			)
+		)
+			return failKey(409, 'manage.error.mealExists');
+
+		const dayId = crypto.randomUUID();
 		try {
 			await db.batch([
-				db.insert(day).values({ id: dayId, date, status: 'open', createdBy: me.id }),
+				db.insert(day).values({ id: dayId, date, meal, status: 'open', createdBy: me.id }),
 				db.insert(dayItem).values(unique.map((itemId) => ({ dayId, itemId, available: true })))
 			]);
 		} catch (e) {
-			// Another manager started the day first; the unique index on day.date caught it.
-			if (e instanceof Error && /UNIQUE|day_date_uq/i.test(e.message))
-				return failKey(409, 'manage.error.exists');
+			// Another manager started the same meal first; the unique index on (date, meal) caught it.
+			if (e instanceof Error && /UNIQUE|day_date_meal_uq/i.test(e.message))
+				return failKey(409, 'manage.error.mealExists');
 			throw e;
 		}
 		const members = await db.select({ id: user.id }).from(user).where(eq(user.active, true));
@@ -301,21 +327,22 @@ export const actions: Actions = {
 			{
 				event: 'dayOpened',
 				actorId: me.id,
-				recipients: members.map((m) => ({ userId: m.id, data: { dayId, meal: 'breakfast' } }))
+				recipients: members.map((m) => ({ userId: m.id, data: { dayId, meal } }))
 			}
 		);
-		return { saved: true };
+		return { saved: true, dayId };
 	},
 
 	/** Add items to the menu and toggle availability; rows are never deleted. */
 	setItems: async ({ locals, request }) => {
 		const me = requireManager(locals);
 		const db = locals.db;
-		const today = await todayFor(db);
+
+		const form = await request.formData();
+		const today = await todaysDay(db, String(form.get('dayId')));
 		if (!today || (today.status !== 'open' && today.status !== 'closed'))
 			return failKey(409, 'manage.error.status');
 
-		const form = await request.formData();
 		const checked = new Set(form.getAll('itemId').map(String));
 		const catalog = await db.select({ id: item.id }).from(item).where(eq(item.archived, false));
 		const allowedIds = new Set(catalog.map((i) => i.id));
@@ -380,10 +407,11 @@ export const actions: Actions = {
 	},
 
 	/** Close ordering; members without an answer count as not eating. */
-	close: async ({ locals }) => {
+	close: async ({ locals, request }) => {
 		const me = requireManager(locals);
 		const db = locals.db;
-		const today = await todayFor(db);
+		const form = await request.formData();
+		const today = await todaysDay(db, String(form.get('dayId')));
 		if (!today || today.status !== 'open') return failKey(409, 'manage.error.status');
 
 		const [members, responses] = await Promise.all([
@@ -416,11 +444,12 @@ export const actions: Actions = {
 		return { saved: true };
 	},
 
-	/** Tell everyone eating today that the food has arrived. Once per day, after ordering closes. */
-	foodArrived: async ({ locals }) => {
+	/** Tell everyone eating today that the food has arrived. Once per meal, after ordering closes. */
+	foodArrived: async ({ locals, request }) => {
 		const me = requireManager(locals);
 		const db = locals.db;
-		const today = await todayFor(db);
+		const form = await request.formData();
+		const today = await todaysDay(db, String(form.get('dayId')));
 		if (!today || (today.status !== 'closed' && today.status !== 'finalized'))
 			return failKey(409, 'manage.error.status');
 		if (await foodArrivedAtFor(db, today.id)) return failKey(409, 'manage.arrived.already');
@@ -447,10 +476,11 @@ export const actions: Actions = {
 	},
 
 	/** Reopen ordering after closing. */
-	reopenOrders: async ({ locals }) => {
+	reopenOrders: async ({ locals, request }) => {
 		const me = requireManager(locals);
 		const db = locals.db;
-		const today = await todayFor(db);
+		const form = await request.formData();
+		const today = await todaysDay(db, String(form.get('dayId')));
 		if (!today || today.status !== 'closed') return failKey(409, 'manage.error.status');
 
 		await db.batch([
@@ -470,10 +500,11 @@ export const actions: Actions = {
 	 * Call off today's order (e.g. too few people): removes the day and everything on it, so
 	 * nobody is charged. Not allowed once finalized; reopen first. The day can be started again.
 	 */
-	cancelDay: async ({ locals }) => {
+	cancelDay: async ({ locals, request }) => {
 		const me = requireManager(locals);
 		const db = locals.db;
-		const today = await todayFor(db);
+		const form = await request.formData();
+		const today = await todaysDay(db, String(form.get('dayId')));
 		if (!today || (today.status !== 'open' && today.status !== 'closed'))
 			return failKey(409, 'manage.error.status');
 
@@ -504,11 +535,12 @@ export const actions: Actions = {
 	saveMemberOrder: async ({ locals, request }) => {
 		const me = requireManager(locals);
 		const db = locals.db;
-		const today = await todayFor(db);
+
+		const form = await request.formData();
+		const today = await todaysDay(db, String(form.get('dayId')));
 		if (!today || (today.status !== 'open' && today.status !== 'closed'))
 			return failKey(409, 'manage.error.status');
 
-		const form = await request.formData();
 		const userId = String(form.get('userId') ?? '');
 		const eating = form.get('eating') !== 'false';
 		if (!userId) return failKey(400, 'manage.error.invalid');
@@ -565,10 +597,11 @@ export const actions: Actions = {
 	finalize: async ({ locals, request }) => {
 		const me = requireManager(locals);
 		const db = locals.db;
-		const today = await todayFor(db);
-		if (!today || today.status !== 'closed') return failKey(409, 'manage.error.status');
 
 		const form = await request.formData();
+		const today = await todaysDay(db, String(form.get('dayId')));
+		if (!today || today.status !== 'closed') return failKey(409, 'manage.error.status');
+
 		const prices: Record<string, string> = {};
 		const final: Record<string, number> = {};
 		for (const [key, raw] of form) {
@@ -702,10 +735,11 @@ export const actions: Actions = {
 	},
 
 	/** Reopen a finalized day for fixing; costs, finals and payments are kept pre-filled. */
-	reopenDay: async ({ locals }) => {
+	reopenDay: async ({ locals, request }) => {
 		const me = requireManager(locals);
 		const db = locals.db;
-		const today = await todayFor(db);
+		const form = await request.formData();
+		const today = await todaysDay(db, String(form.get('dayId')));
 		if (!today || today.status !== 'finalized') return failKey(409, 'manage.error.status');
 
 		const [costs, paid] = await Promise.all([
