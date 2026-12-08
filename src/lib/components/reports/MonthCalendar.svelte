@@ -38,7 +38,7 @@
 				{@const cell = person?.cells[date]}
 				<DaySquare
 					{date}
-					state={cell?.state ?? 'noBreakfast'}
+					state={cell?.state ?? 'noMeal'}
 					charge={cell?.charge ?? null}
 					today={date === today}
 					showNumber

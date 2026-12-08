@@ -29,8 +29,17 @@ const day = (
 	id: string,
 	date: string,
 	status: DayStatus = 'open',
-	extra: Partial<{ deliveryFee: number; discount: number }> = {}
-) => ({ id, date, status, deliveryFee: 0, discount: 0, ...extra });
+	extra: Partial<{ deliveryFee: number; discount: number; meal: string; createdAt: Date }> = {}
+) => ({
+	id,
+	date,
+	status,
+	meal: 'breakfast',
+	createdAt: new Date(`${date}T00:00:00Z`),
+	deliveryFee: 0,
+	discount: 0,
+	...extra
+});
 
 const dayItem = (dayId: string, itemId: string, totalCost: number | null, name = itemId) => ({
 	dayId,
@@ -272,7 +281,157 @@ describe('buildMonthReport: bill payments and totals', () => {
 	});
 
 	it('sums the office totals across everyone included', () => {
-		expect(report.totals).toEqual({ breakfastDays: 3, charged: 2400, paid: 17000 });
+		expect(report.totals).toEqual({ mealDays: 3, charged: 2400, paid: 17000 });
+	});
+});
+
+describe('buildMonthReport: meals within a date', () => {
+	const twoMealsOnOneDate = () =>
+		monthInput({
+			days: [
+				day('b1', '2026-11-05', 'finalized', {
+					meal: 'breakfast',
+					createdAt: new Date('2026-11-05T01:00:00Z')
+				}),
+				day('l1', '2026-11-05', 'finalized', {
+					meal: 'lunch',
+					createdAt: new Date('2026-11-05T05:00:00Z')
+				})
+			],
+			dayItems: [dayItem('b1', 'p', 1200, 'Paratha')],
+			lines: [line('b1', 'a', 'p', 12, 12)],
+			responses: [response('b1', 'a', true), response('l1', 'a', false)]
+		});
+
+	it('takes the ate state and sums the finalized charges for the date', () => {
+		const report = buildMonthReport(twoMealsOnOneDate(), ['a']);
+		const cell = report.people[0].cells['2026-11-05'];
+		expect(cell.state).toBe('ate');
+		expect(cell.charge).toBe(1200);
+		expect(cell.final).toBe(true);
+	});
+
+	it('lists one meal per day row, in creation order, each with its own state', () => {
+		const report = buildMonthReport(twoMealsOnOneDate(), ['a']);
+		const cell = report.people[0].cells['2026-11-05'];
+		expect(cell.meals).toHaveLength(2);
+		expect(cell.meals.map((m) => m.meal)).toEqual(['breakfast', 'lunch']);
+		expect(cell.meals.map((m) => m.dayId)).toEqual(['b1', 'l1']);
+		expect(cell.meals[0].state).toBe('ate');
+		expect(cell.meals[1].state).toBe('skipped');
+	});
+
+	it('counts the date once for meal days and once for days eaten', () => {
+		const report = buildMonthReport(twoMealsOnOneDate(), ['a']);
+		expect(report.totals.mealDays).toBe(1);
+		expect(report.people[0].totals.daysEaten).toBe(1);
+		expect(report.days.map((d) => d.date)).toEqual(['2026-11-05']);
+	});
+
+	it('still counts a date once when the person ate at both meals', () => {
+		const report = buildMonthReport(
+			monthInput({
+				days: [
+					day('b1', '2026-11-05', 'finalized', {
+						meal: 'breakfast',
+						createdAt: new Date('2026-11-05T01:00:00Z')
+					}),
+					day('l1', '2026-11-05', 'finalized', {
+						meal: 'lunch',
+						createdAt: new Date('2026-11-05T05:00:00Z')
+					})
+				],
+				dayItems: [dayItem('b1', 'p', 1200), dayItem('l1', 'p', 1200)],
+				lines: [line('b1', 'a', 'p', 12, 12), line('l1', 'a', 'p', 12, 12)]
+			}),
+			['a']
+		);
+		expect(report.people[0].cells['2026-11-05'].state).toBe('ate');
+		expect(report.people[0].totals.daysEaten).toBe(1);
+		expect(report.people[0].cells['2026-11-05'].charge).toBe(2400);
+	});
+
+	it('is skipped only when every answered meal of the date is a no', () => {
+		const report = buildMonthReport(
+			monthInput({
+				days: [day('b1', '2026-11-05', 'finalized'), day('l1', '2026-11-05', 'finalized')],
+				responses: [response('b1', 'a', false), response('l1', 'a', false)]
+			}),
+			['a']
+		);
+		expect(report.people[0].cells['2026-11-05'].state).toBe('skipped');
+	});
+
+	it('is noAnswer when a meal of the date went unanswered', () => {
+		const report = buildMonthReport(
+			monthInput({
+				days: [day('b1', '2026-11-05', 'finalized'), day('l1', '2026-11-05', 'open')],
+				responses: [response('b1', 'a', false)]
+			}),
+			['a']
+		);
+		expect(report.people[0].cells['2026-11-05'].state).toBe('noAnswer');
+	});
+
+	it("keeps one meal's fee off the other meal's eaters", () => {
+		const items = [{ itemId: 'p', totalCost: 1200 }];
+		const deliveryFee = 3000;
+		const breakfast = computeBreakdown(
+			items,
+			[{ userId: 'a', itemId: 'p', finalQuantity: 12 }],
+			deliveryFee
+		);
+		const lunch = computeBreakdown(
+			items,
+			[{ userId: 'b', itemId: 'p', finalQuantity: 12 }],
+			deliveryFee
+		);
+
+		const report = buildMonthReport(
+			monthInput({
+				days: [
+					day('b1', '2026-11-05', 'finalized', {
+						meal: 'breakfast',
+						createdAt: new Date('2026-11-05T01:00:00Z'),
+						deliveryFee
+					}),
+					day('l1', '2026-11-05', 'finalized', {
+						meal: 'lunch',
+						createdAt: new Date('2026-11-05T05:00:00Z'),
+						deliveryFee
+					})
+				],
+				dayItems: [dayItem('b1', 'p', 1200), dayItem('l1', 'p', 1200)],
+				lines: [line('b1', 'a', 'p', 12, 12), line('l1', 'b', 'p', 12, 12)]
+			}),
+			'all'
+		);
+		const a = report.people.find((p) => p.id === 'a')!;
+		const b = report.people.find((p) => p.id === 'b')!;
+
+		expect(a.cells['2026-11-05'].charge).toBe(breakfast.get('a')!.total);
+		expect(a.cells['2026-11-05'].meals[0].charge).toBe(breakfast.get('a')!.total);
+		expect(a.cells['2026-11-05'].deliveryShare).toBe(deliveryFee);
+		expect(a.cells['2026-11-05'].meals[1].deliveryShare).toBe(0);
+		expect(a.cells['2026-11-05'].meals[1].charge).toBe(0);
+
+		expect(b.cells['2026-11-05'].charge).toBe(lunch.get('b')!.total);
+		expect(b.cells['2026-11-05'].meals[0].deliveryShare).toBe(0);
+		expect(b.cells['2026-11-05'].meals[1].deliveryShare).toBe(deliveryFee);
+	});
+
+	it('leaves the date charge null when no meal is final', () => {
+		const report = buildMonthReport(
+			monthInput({
+				days: [day('b1', '2026-11-05', 'open'), day('l1', '2026-11-05', 'closed')],
+				dayItems: [dayItem('b1', 'p', 1200), dayItem('l1', 'p', 1200)],
+				lines: [line('b1', 'a', 'p', 12), line('l1', 'a', 'p', 12)]
+			}),
+			['a']
+		);
+		const cell = report.people[0].cells['2026-11-05'];
+		expect(cell.final).toBe(false);
+		expect(cell.charge).toBeNull();
 	});
 });
 

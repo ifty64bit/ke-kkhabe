@@ -11,6 +11,8 @@ export type { DayStatus };
 export type MonthDayInput = {
 	id: string;
 	date: string;
+	meal: string;
+	createdAt: Date;
 	status: DayStatus;
 	deliveryFee: Poisha;
 	discount: Poisha;
@@ -47,7 +49,7 @@ export type MonthInput = {
 	users: MonthUserInput[];
 };
 
-export type CellState = 'ate' | 'skipped' | 'noAnswer' | 'noBreakfast';
+export type CellState = 'ate' | 'skipped' | 'noAnswer' | 'noMeal';
 
 export type CellLine = {
 	itemId: string;
@@ -58,6 +60,20 @@ export type CellLine = {
 	share: Poisha | null;
 };
 
+/** One meal on a date: its own state and the money `computeBreakdown` gave it. */
+export type MealCell = {
+	dayId: string;
+	meal: string;
+	state: Exclude<CellState, 'noMeal'>;
+	final: boolean;
+	lines: CellLine[];
+	deliveryShare: Poisha;
+	discountShare: Poisha;
+	charge: Poisha | null;
+	paid: Poisha;
+};
+
+/** One date for one person: the date's totals across its meals. */
 export type Cell = {
 	state: CellState;
 	final: boolean;
@@ -66,6 +82,7 @@ export type Cell = {
 	discountShare: Poisha;
 	charge: Poisha | null;
 	paid: Poisha;
+	meals: MealCell[];
 };
 
 export type PersonMonth = {
@@ -82,7 +99,7 @@ export type MonthReport = {
 	dates: string[];
 	days: { date: string; status: DayStatus }[];
 	people: PersonMonth[];
-	totals: { breakfastDays: number; charged: Poisha; paid: Poisha };
+	totals: { mealDays: number; charged: Poisha; paid: Poisha };
 };
 
 const parseMonth = (month: string) => {
@@ -126,7 +143,9 @@ export function buildMonthReport(input: MonthInput, userIds: string[] | 'all'): 
 	const prefix = `${input.month}-`;
 	const days = input.days
 		.filter((d) => d.status !== 'draft' && d.date.startsWith(prefix))
-		.toSorted((a, b) => a.date.localeCompare(b.date));
+		.toSorted(
+			(a, b) => a.date.localeCompare(b.date) || a.createdAt.getTime() - b.createdAt.getTime()
+		);
 	const dayById = new Map(days.map((d) => [d.id, d]));
 
 	const itemsByDay = new Map<string, MonthDayItemInput[]>();
@@ -194,7 +213,7 @@ export function buildMonthReport(input: MonthInput, userIds: string[] | 'all'): 
 		.toSorted(byName);
 
 	const peopleMonths: PersonMonth[] = people.map((person) => {
-		const cells: Record<string, Cell> = {};
+		const mealsByDate = new Map<string, MealCell[]>();
 		const totals = { daysEaten: 0, charged: 0, paid: 0 };
 		for (const d of days) {
 			const final = d.status === 'finalized';
@@ -226,13 +245,15 @@ export function buildMonthReport(input: MonthInput, userIds: string[] | 'all'): 
 					break;
 				}
 			}
-			const state: CellState = ate
+			const state: MealCell['state'] = ate
 				? 'ate'
 				: responsesByDay.get(d.id)?.get(person.id) === false
 					? 'skipped'
 					: 'noAnswer';
 
-			const cell: Cell = {
+			const mealCell: MealCell = {
+				dayId: d.id,
+				meal: d.meal,
 				state,
 				final,
 				lines,
@@ -241,12 +262,38 @@ export function buildMonthReport(input: MonthInput, userIds: string[] | 'all'): 
 				charge: final ? (breakdown?.total ?? 0) : null,
 				paid: paymentsByDayUser.get(d.id)?.get(person.id) ?? 0
 			};
-			cells[d.date] = cell;
-			if (state === 'ate') totals.daysEaten += 1;
+
+			const meals = mealsByDate.get(d.date);
+			if (meals) meals.push(mealCell);
+			else mealsByDate.set(d.date, [mealCell]);
+
 			if (final) {
-				totals.charged += cell.charge ?? 0;
-				totals.paid += cell.paid;
+				totals.charged += mealCell.charge ?? 0;
+				totals.paid += mealCell.paid;
 			}
+		}
+
+		const cells: Record<string, Cell> = {};
+		for (const [date, meals] of mealsByDate) {
+			const hasNoAnswer = meals.some((m) => m.state === 'noAnswer');
+			const state: CellState = meals.some((m) => m.state === 'ate')
+				? 'ate'
+				: hasNoAnswer
+					? 'noAnswer'
+					: 'skipped';
+			if (state === 'ate') totals.daysEaten += 1;
+			const finalized = meals.filter((m) => m.final);
+			cells[date] = {
+				state,
+				final: finalized.length === meals.length,
+				lines: meals.flatMap((m) => m.lines),
+				deliveryShare: finalized.reduce((sum, m) => sum + m.deliveryShare, 0),
+				discountShare: finalized.reduce((sum, m) => sum + m.discountShare, 0),
+				charge:
+					finalized.length > 0 ? finalized.reduce((sum, m) => sum + (m.charge ?? 0), 0) : null,
+				paid: meals.reduce((sum, m) => sum + m.paid, 0),
+				meals
+			};
 		}
 		return {
 			id: person.id,
@@ -258,13 +305,18 @@ export function buildMonthReport(input: MonthInput, userIds: string[] | 'all'): 
 		};
 	});
 
+	const dates = [...new Set(days.map((d) => d.date))];
+	// A date can hold several meals in different states; its entry reports the first meal's.
+	const statusByDate = new Map<string, DayStatus>();
+	for (const d of days) if (!statusByDate.has(d.date)) statusByDate.set(d.date, d.status);
+
 	return {
 		month: input.month,
 		dates: datesOfMonth(input.month),
-		days: days.map((d) => ({ date: d.date, status: d.status })),
+		days: dates.map((date) => ({ date, status: statusByDate.get(date)! })),
 		people: peopleMonths,
 		totals: {
-			breakfastDays: days.length,
+			mealDays: dates.length,
 			charged: peopleMonths.reduce((total, p) => total + p.totals.charged, 0),
 			paid: peopleMonths.reduce((total, p) => total + p.totals.paid, 0)
 		}

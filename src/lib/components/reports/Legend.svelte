@@ -10,7 +10,7 @@
 		{ tone: 'bg-primary', label: 'reports.legend.ate' },
 		{ tone: 'bg-surface-2', label: 'reports.legend.skipped' },
 		{ tone: 'border border-border bg-surface', label: 'reports.legend.noAnswer' },
-		{ tone: 'bg-surface-2/40', label: 'reports.legend.noBreakfast' }
+		{ tone: 'bg-surface-2/40', label: 'reports.legend.noMeal' }
 	];
 </script>
 

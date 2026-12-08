@@ -55,7 +55,7 @@
 				<div class="border-b border-border p-0.5">
 					<DaySquare
 						{date}
-						state={cell?.state ?? 'noBreakfast'}
+						state={cell?.state ?? 'noMeal'}
 						charge={cell?.charge ?? null}
 						today={date === today}
 						onopen={(el) => onpick(person.id, date, el)}

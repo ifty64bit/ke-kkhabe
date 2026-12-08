@@ -27,6 +27,8 @@ export async function loadMonthInput(db: Db, month: string): Promise<MonthInput>
 			.select({
 				id: day.id,
 				date: day.date,
+				meal: day.meal,
+				createdAt: day.createdAt,
 				status: day.status,
 				deliveryFee: day.deliveryFee,
 				discount: day.discount

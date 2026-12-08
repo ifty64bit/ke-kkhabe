@@ -146,9 +146,9 @@
 	{:else}
 		<dl class="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
 			<div class="rounded-card border border-border bg-surface p-3">
-				<dt class="text-xs text-muted">{i18n.t('reports.totals.breakfastDays')}</dt>
+				<dt class="text-xs text-muted">{i18n.t('reports.totals.mealDays')}</dt>
 				<dd class="mt-1 font-display text-xl tabular-nums sm:text-2xl">
-					{i18n.num(data.report.totals.breakfastDays)}
+					{i18n.num(data.report.totals.mealDays)}
 				</dd>
 			</div>
 			<div class="rounded-card border border-border bg-surface p-3">

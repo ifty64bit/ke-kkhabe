@@ -29,7 +29,7 @@
 		ate: 'bg-primary text-primary-fg',
 		skipped: 'bg-surface-2 text-muted',
 		noAnswer: 'border border-border bg-surface text-fg',
-		noBreakfast: 'bg-surface-2/40 text-muted'
+		noMeal: 'bg-surface-2/40 text-muted'
 	};
 	const ring = $derived(today ? 'ring-2 ring-ring ring-offset-1 ring-offset-surface' : '');
 
@@ -47,7 +47,7 @@
 					? i18n.t('reports.cell.skipped', { date: day })
 					: state === 'noAnswer'
 						? i18n.t('reports.cell.noAnswer', { date: day })
-						: i18n.t('reports.cell.noBreakfast', { date: day });
+						: i18n.t('reports.cell.noMeal', { date: day });
 		return today ? i18n.t('reports.cell.today', { label: base }) : base;
 	});
 </script>
@@ -55,9 +55,9 @@
 <!--
 	@component
 	One day for one person. Filled means ate, muted fill means skipped, outline means
-	no answer, faint means no breakfast day. The aria-label carries the same information.
+	no answer, faint means no meal day. The aria-label carries the same information.
 -->
-{#if state === 'noBreakfast'}
+{#if state === 'noMeal'}
 	<div
 		role="img"
 		aria-label={label}
