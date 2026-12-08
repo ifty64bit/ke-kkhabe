@@ -1,4 +1,5 @@
 import { getContext, setContext } from 'svelte';
+import { mealLabel } from '#lib/meal.ts';
 import { bn, type MessageKey } from './bn.ts';
 import { en } from './en.ts';
 
@@ -82,6 +83,8 @@ export function createI18n(getLocale: () => Locale) {
 		time: (d: Date | number) => formatTime(d, getLocale()),
 		month: (month: string) => formatMonth(month, getLocale()),
 		shortDay: (date: string) => formatShortDay(date, getLocale()),
+		/** A meal's display name: preset keys translate, custom names show as typed. */
+		meal: (meal: string) => mealLabel(meal, getLocale()),
 		/** Pick the localized field of a record with `xBn` / `xEn` columns; English falls back to Bangla. */
 		pick: (bnValue: string, enValue: string | null | undefined) =>
 			getLocale() === 'en' && enValue ? enValue : bnValue

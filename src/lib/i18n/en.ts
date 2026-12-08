@@ -29,6 +29,11 @@ export const en: Record<MessageKey, string> = {
 	'stepper.fraction': '{fraction} {label}',
 	'stepper.noFraction': 'No share',
 
+	'meal.breakfast': 'Breakfast',
+	'meal.lunch': 'Lunch',
+	'meal.snacks': 'Snacks',
+	'meal.dinner': 'Dinner',
+
 	'login.title': 'Ke Khabe?',
 	'login.tagline': 'Office breakfast orders and dues, all in one place',
 	'login.google': 'Sign in with Google',

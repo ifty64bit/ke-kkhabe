@@ -27,6 +27,11 @@ export const bn = {
 	'stepper.fraction': '{fraction} {label}',
 	'stepper.noFraction': 'ভাগ নেই',
 
+	'meal.breakfast': 'নাস্তা',
+	'meal.lunch': 'দুপুরের খাবার',
+	'meal.snacks': 'বিকেলের নাস্তা',
+	'meal.dinner': 'রাতের খাবার',
+
 	'login.title': 'কে খাবে?',
 	'login.tagline': 'অফিসের নাস্তা, অর্ডার আর হিসাব এক জায়গায়',
 	'login.google': 'Google দিয়ে সাইন ইন করুন',
