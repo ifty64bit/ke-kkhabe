@@ -34,10 +34,12 @@
 ### Task 1: Meal names and labels
 
 **Files:**
+
 - Create: `src/lib/meal.ts`, `src/lib/meal.test.ts`
 - Modify: `src/lib/i18n/bn.ts`, `src/lib/i18n/en.ts`, `src/lib/i18n/index.ts` (add `meal` to `createI18n`)
 
 **Interfaces:**
+
 - Produces: `MEAL_PRESETS = ['breakfast','lunch','snacks','dinner'] as const`, `type MealPreset`, `normalizeMeal(input: string): string | null` (null when empty or > 40 chars after trim), `mealLabel(meal: string, locale: Locale): string`, `i18n.meal(meal: string): string`.
 
 - [ ] **Step 1: Write failing tests in `src/lib/meal.test.ts`**
@@ -62,10 +64,12 @@ expect(mealLabel('Iftar', 'bn')).toBe('Iftar');
 ### Task 2: Schema, migration and existing-data relabel
 
 **Files:**
+
 - Modify: `src/lib/server/db/schema.ts` (`day`)
 - Create: `drizzle/0004_*.sql` (generated, then hand-appended), `drizzle/meta/*` (generated)
 
 **Interfaces:**
+
 - Produces: `day.meal: string` (not null, default `'breakfast'`), index `day_date_meal_uq` on `(date, meal)`; `day_date_uq` removed.
 
 - [ ] **Step 1: Change `day`**: add `meal: text('meal').notNull().default('breakfast')`; replace the unique index with `uniqueIndex('day_date_meal_uq').on(t.date, t.meal)`.
@@ -85,9 +89,11 @@ DELETE FROM day_item WHERE day_id IN (SELECT id FROM day WHERE date IN ('2026-12
 ### Task 3: Push messages name the meal
 
 **Files:**
+
 - Modify: `src/lib/server/push/events.ts`, `messages.ts`, `recipients.ts`, their tests; `bn.ts`/`en.ts` (`push.dayOpened.body`, `push.dayFinalized.title`, `push.foodArrived.title` gain `{meal}`)
 
 **Interfaces:**
+
 - Produces: `PushData.dayOpened = { dayId: string; meal: string }`, `dayFinalized = { dayId: string; meal: string; charge: number }`, `foodArrived = { dayId: string; meal: string }`; `finalizedRecipients(charges: Map<string, number>, d: { id: string; meal: string })`, `arrivedRecipients(responses, d: { id: string; meal: string })`.
 
 - [ ] **Step 1: Update tests**: `buildMessage('dayOpened', { dayId: 'd1', meal: 'lunch' }, 'bn')` has `tag === 'day-d1'` and body containing `দুপুরের খাবার`; `foodArrived` tag `arrived-d1`, title contains the meal label; `dayFinalized` tag `bill-d1`; a custom meal `'Iftar'` appears verbatim.
@@ -99,10 +105,12 @@ DELETE FROM day_item WHERE day_id IN (SELECT id FROM day WHERE date IN ('2026-12
 ### Task 4: Manage server works per meal
 
 **Files:**
+
 - Modify: `src/routes/(app)/manage/+page.server.ts`
 - Create: `src/lib/server/meals.ts`, `src/lib/server/meals.test.ts`
 
 **Interfaces:**
+
 - Consumes: `normalizeMeal` (Task 1), `day.meal` (Task 2), push signatures (Task 3).
 - Produces: `pickMeal<T extends { id: string; status: DayStatus; createdAt: Date }>(meals: T[], wanted: string | null): T | null` (wanted id if present, else newest non-finalized, else newest); `todaysDay(db, dayId: string): Promise<Day | null>` (row only if `date === dhakaToday()`). Load returns `meals: { id, meal, status }[]` (creation order) and `day` = the picked meal (adds `meal`). Every action reads `dayId` from the form. `start` reads `meal` and returns `manage.error.mealExists` (409) on a duplicate.
 
@@ -115,9 +123,11 @@ DELETE FROM day_item WHERE day_id IN (SELECT id FROM day WHERE date IN ('2026-12
 ### Task 5: Manage UI: meal switcher and start form
 
 **Files:**
+
 - Modify: `src/routes/(app)/manage/+page.svelte`, `src/lib/components/manage/{MenuDialog,MemberOrderDialog,FinalizeDialog}.svelte`, `bn.ts`/`en.ts`
 
 **Interfaces:**
+
 - Consumes: load data from Task 4 (`meals`, `day.id`, `day.meal`).
 
 - [ ] **Step 1: Switcher**: `SegmentedControl` of `data.meals` (label `i18n.meal(m.meal)` + status badge) plus "+ নতুন খাবার" / "+ New meal"; selecting navigates to `?day=<id>`; "new" shows the start form. Hidden when there are no meals (the start form shows directly).
@@ -129,10 +139,12 @@ DELETE FROM day_item WHERE day_id IN (SELECT id FROM day WHERE date IN ('2026-12
 ### Task 6: Today shows every meal
 
 **Files:**
+
 - Modify: `src/routes/(app)/+page.server.ts`, `src/routes/(app)/+page.svelte`, `src/lib/components/today/OrderDialog.svelte`
 - Create: `src/lib/components/today/MealCard.svelte`
 
 **Interfaces:**
+
 - Consumes: `todaysDay` (Task 4), `i18n.meal` (Task 1).
 - Produces: load returns `meals: MealToday[]` in creation order, where `MealToday` is today's current per-day payload (`day`, `items`, `response`, `lines`, `openShares`, `charge`, `receipt`) plus `meal`; drafts excluded. `order`/`skip` read `dayId` from the form.
 
@@ -145,9 +157,11 @@ DELETE FROM day_item WHERE day_id IN (SELECT id FROM day WHERE date IN ('2026-12
 ### Task 7: Monthly report per meal
 
 **Files:**
+
 - Modify: `src/lib/report.ts`, `src/lib/report.test.ts`, `src/lib/server/report.ts` (select `day.meal`, `day.createdAt`), `src/lib/components/reports/{DaySquare,DayDetail,Legend,MonthCalendar,TeamGrid}.svelte`, `src/routes/(app)/reports/+page.svelte`, `bn.ts`/`en.ts`
 
 **Interfaces:**
+
 - Produces: `MonthDayInput` gains `meal: string; createdAt: Date`. `CellState` `'noBreakfast'` → `'noMeal'`. New `MealCell = { dayId: string; meal: string; state: Exclude<CellState,'noMeal'>; final; lines; deliveryShare; discountShare; charge; paid }`. `Cell` keeps its fields as date totals and adds `meals: MealCell[]` (creation order). `Cell.final` = every meal final; `Cell.charge` = sum of finalized meals' charges, or null when none are final. `MonthReport.totals.breakfastDays` → `mealDays` (distinct dates). `days` entries gain nothing; the list is distinct dates.
 
 - [ ] **Step 1: Add failing tests**: two meals on 2026-11-05 (breakfast finalized, Ayesha ate, charge X; lunch finalized, Ayesha skipped) → cell `state 'ate'`, `charge X`, `meals.length 2`, `meals[1].state 'skipped'`; both skipped → `'skipped'`; one skipped and one unanswered → `'noAnswer'`; `totals.mealDays === 1` and `daysEaten === 1` for that date; fee of one meal isn't shared with the other meal's eaters (compare to `computeBreakdown` per meal). Update existing fixtures to pass `meal: 'breakfast', createdAt`.
@@ -160,9 +174,11 @@ DELETE FROM day_item WHERE day_id IN (SELECT id FROM day WHERE date IN ('2026-12
 ### Task 8: Ledger lists meals
 
 **Files:**
+
 - Modify: `src/lib/ledger.ts` (`LedgerDay`, `TransferDay`), `src/lib/ledger.test.ts`, `src/lib/server/ledger.ts`, `src/routes/(app)/ledger/+page.server.ts`, `src/lib/components/ledger/TransferDays.svelte`
 
 **Interfaces:**
+
 - Produces: `LedgerDay.meal: string`; `TransferDay` gains `meal: string`; same-date days sort by date then `dayId` order of input (server selects days ordered by `date, createdAt`).
 
 - [ ] **Step 1: Test**: two finalized days on one date, both owed to the same payer → the suggestion lists two `days` entries with distinct `dayId` and their own `meal`.
@@ -172,6 +188,7 @@ DELETE FROM day_item WHERE day_id IN (SELECT id FROM day WHERE date IN ('2026-12
 ### Task 9: Wording and requirements
 
 **Files:**
+
 - Modify: `src/lib/i18n/bn.ts`, `src/lib/i18n/en.ts`, `docs/REQUIREMENTS.md`, `README.md` (first line)
 
 - [ ] **Step 1**: `grep -n "নাস্তা\|[Bb]reakfast" src/lib/i18n/*.ts` and change each general-meaning string to খাবার / meal (e.g. `today.closedNote`, `ledger.emptyBody`, `reports.emptyTitle`, `login.tagline`, `notifications.prefs.*`, `manage.today.empty*`, `manage.arrived.*` → `{meal} চলে এসেছে`); `meal.breakfast` keeps নাস্তা.
@@ -181,9 +198,11 @@ DELETE FROM day_item WHERE day_id IN (SELECT id FROM day WHERE date IN ('2026-12
 ### Task 10: Restore 8 December breakfast
 
 **Files:**
+
 - Create: `scripts/restore-2026-12-08-breakfast.ts` (pattern of `scripts/reset-orders.ts`: `--local`/`--remote`, confirmation and Time Travel bookmark on remote)
 
 **Interfaces:**
+
 - Consumes: Task 2's migration must be applied first; the script aborts if a `breakfast` day already exists for 2026-12-08.
 
 - [ ] **Step 1: Write the script**. It looks up Rafi (`jbc.ahamed@gmail.com`), Ifty (`efte404@gmail.com`), পরোটা and মুগডাল by name, then in one `d1 execute` batch inserts:
