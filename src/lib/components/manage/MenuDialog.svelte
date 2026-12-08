@@ -8,6 +8,7 @@
 
 	let {
 		open = $bindable(false),
+		dayId,
 		items,
 		/** Items currently offered today and available. */
 		availableIds,
@@ -15,6 +16,7 @@
 		onwarn
 	}: {
 		open?: boolean;
+		dayId: string;
 		items: Item[];
 		availableIds: string[];
 		onwarn: (count: number) => void;
@@ -67,6 +69,7 @@
 			};
 		}}
 	>
+		<input type="hidden" name="dayId" value={dayId} />
 		<ul class="divide-y divide-border">
 			{#each items as item (item.id)}
 				<li>

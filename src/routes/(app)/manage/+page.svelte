@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { untrack } from 'svelte';
 	import FinalizeDialog from '#lib/components/manage/FinalizeDialog.svelte';
+	import { MEAL_PRESETS } from '#lib/meal.ts';
 	import { formatQty, leftover } from '#lib/quantity.ts';
 	import MemberOrderDialog from '#lib/components/manage/MemberOrderDialog.svelte';
 	import MenuDialog from '#lib/components/manage/MenuDialog.svelte';
@@ -13,7 +16,10 @@
 		Card,
 		Dialog,
 		EmptyState,
-		Money
+		Field,
+		Input,
+		Money,
+		SegmentedControl
 	} from '#lib/components/ui/index.ts';
 	import { useI18n, type MessageKey } from '#lib/i18n/index.ts';
 	import type { PageProps } from './$types';
@@ -22,12 +28,97 @@
 	const i18n = useI18n();
 
 	const status = $derived(data.day?.status ?? null);
+	const dayId = $derived(data.day?.id ?? '');
 
-	// --- start form (no day yet): defaults to the last breakfast day's items
-	const defaultStart = () => data.lastItemsByMeal.breakfast ?? [];
-	let startSel = $state<string[]>(defaultStart());
+	// --- meal switcher
+	const statusKey = (s: string): MessageKey =>
+		s === 'closed'
+			? 'manage.day.closed'
+			: s === 'finalized'
+				? 'manage.day.finalized'
+				: 'manage.day.open';
+	const statusTone = (s: string): 'highlight' | 'warning' | 'success' | 'neutral' =>
+		s === 'closed'
+			? 'warning'
+			: s === 'finalized'
+				? 'success'
+				: s === 'open'
+					? 'highlight'
+					: 'neutral';
+	const mealOptions = $derived([
+		...data.meals.map((m) => ({
+			value: m.id,
+			label: i18n.meal(m.meal),
+			badge: i18n.t(statusKey(m.status)),
+			badgeTone: statusTone(m.status)
+		})),
+		{ value: 'new', label: i18n.t('manage.meal.new') }
+	]);
+	// "+ New" shows the start form; the URL only ever names a real meal.
+	let newMeal = $state(false);
+	const picked = $derived(newMeal ? 'new' : (data.day?.id ?? 'new'));
+	const showStart = $derived(data.meals.length === 0 || newMeal);
+
+	function switchMeal(value: string) {
+		if (value === 'new') {
+			newMeal = true;
+			resetStart();
+			return;
+		}
+		newMeal = false;
+		goto(resolve(`/(app)/manage?day=${value}`));
+	}
+
+	// --- start form: presets not used today, plus "Other…"
+	const unusedPresets = $derived(MEAL_PRESETS.filter((p) => !data.meals.some((m) => m.meal === p)));
+	const mealChoices = $derived([
+		...unusedPresets.map((p) => ({ value: p as string, label: i18n.meal(p) })),
+		{ value: 'other', label: i18n.t('manage.start.other') }
+	]);
+
+	// The checklist starts from the picked meal's newest earlier day; changing the meal reloads it.
+	const defaultMeal = () => untrack(() => unusedPresets[0]) ?? 'other';
+	const prefill = (meal: string) => (meal === 'other' ? [] : (data.lastItemsByMeal[meal] ?? []));
+	const firstMeal = defaultMeal();
+	let startMeal = $state<string>(firstMeal);
+	let customMeal = $state('');
+	let startSel = $state<string[]>(prefill(firstMeal));
+	const pickMeal = (meal: string) => {
+		startMeal = meal;
+		startSel = prefill(meal);
+	};
 	const toggleStart = (id: string, on: boolean) =>
 		(startSel = on ? [...startSel, id] : startSel.filter((x) => x !== id));
+
+	function resetStart() {
+		const meal = defaultMeal();
+		startMeal = meal;
+		customMeal = '';
+		startSel = prefill(meal);
+	}
+
+	const startAction = () => {
+		actionError = null;
+		return async ({
+			result,
+			update
+		}: {
+			result: { type: string; data?: Record<string, unknown> };
+			update: () => Promise<void>;
+		}) => {
+			if (result.type === 'failure') {
+				actionError = (result.data?.messageKey as MessageKey) ?? null;
+				return;
+			}
+			const dayId = result.data?.dayId as string | undefined;
+			if (result.type === 'success' && dayId) {
+				newMeal = false;
+				await goto(resolve(`/(app)/manage?day=${dayId}`));
+			} else {
+				await update();
+			}
+		};
+	};
 
 	// --- page-level feedback
 	let actionError = $state<MessageKey | null>(null);
@@ -173,6 +264,7 @@
 				use:enhance={rowAction}
 				class="flex flex-col gap-2"
 			>
+				<input type="hidden" name="dayId" value={dayId} />
 				<Button type="submit">{i18n.t('manage.arrived.cta')}</Button>
 				<p class="text-sm text-muted">{i18n.t('manage.arrived.hint')}</p>
 			</form>
@@ -188,7 +280,18 @@
 	</div>
 {/snippet}
 
-{#if !status || status === 'draft'}
+{#if data.meals.length > 0}
+	<div class="mb-4 overflow-x-auto">
+		<SegmentedControl
+			value={picked}
+			label={i18n.t('manage.meal.label')}
+			options={mealOptions}
+			onchange={switchMeal}
+		/>
+	</div>
+{/if}
+
+{#if showStart || !status || status === 'draft'}
 	<Card title={i18n.t('manage.today.emptyTitle')} description={i18n.t('manage.today.emptyBody')}>
 		{#if data.items.length === 0}
 			<EmptyState
@@ -200,8 +303,39 @@
 				{/snippet}
 			</EmptyState>
 		{:else}
-			<form method="POST" action="?/start" use:enhance={rowAction}>
-				<p class="text-sm font-semibold text-muted">{i18n.t('manage.start.pickItems')}</p>
+			<form method="POST" action="?/start" use:enhance={startAction}>
+				<fieldset>
+					<legend class="text-sm font-semibold text-muted">{i18n.t('manage.start.pickMeal')}</legend
+					>
+					<div class="mt-1 flex flex-wrap gap-2">
+						{#each mealChoices as choice (choice.value)}
+							<label
+								class="flex cursor-pointer items-center gap-2 rounded-control border border-border px-3 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-haldi-soft"
+							>
+								<input
+									type="radio"
+									name="meal"
+									value={choice.value === 'other' ? customMeal.trim() : choice.value}
+									checked={startMeal === choice.value}
+									onchange={() => pickMeal(choice.value)}
+									class="size-4 accent-primary"
+								/>
+								{choice.label}
+							</label>
+						{/each}
+					</div>
+				</fieldset>
+				{#if startMeal === 'other'}
+					<div class="mt-3">
+						<Field label={i18n.t('manage.start.customLabel')}>
+							{#snippet children(f)}
+								<Input bind:value={customMeal} maxlength={40} {...f} />
+							{/snippet}
+						</Field>
+					</div>
+				{/if}
+
+				<p class="mt-4 text-sm font-semibold text-muted">{i18n.t('manage.start.pickItems')}</p>
 				<ul class="mt-1 divide-y divide-border">
 					{#each data.items as it (it.id)}
 						<li>
@@ -292,6 +426,7 @@
 
 	<div class="mt-4 flex flex-wrap gap-2">
 		<form method="POST" action="?/reopenOrders" use:enhance={rowAction}>
+			<input type="hidden" name="dayId" value={dayId} />
 			<Button type="submit" variant="secondary">{i18n.t('manage.day.reopenOrders')}</Button>
 		</form>
 		<Button variant="secondary" onclick={() => (menuOpen = true)}>
@@ -351,10 +486,11 @@
 	{@render foodArrived()}
 {/if}
 
-<MemberOrderDialog bind:open={memberOpen} member={editing} items={data.menu} />
+<MemberOrderDialog bind:open={memberOpen} {dayId} member={editing} items={data.menu} />
 
 <MenuDialog
 	bind:open={menuOpen}
+	{dayId}
 	items={data.items}
 	availableIds={data.menu.filter((m) => m.available).map((m) => m.id)}
 	onwarn={(n) => (menuWarn = n)}
@@ -363,6 +499,7 @@
 {#if status === 'closed'}
 	<FinalizeDialog
 		bind:open={finalizeOpen}
+		{dayId}
 		menu={data.menu}
 		people={data.people.filter((p) => p.lines.length > 0)}
 		existingPayments={data.payments}
@@ -418,6 +555,7 @@
 	{#snippet footer({ close })}
 		<Button variant="secondary" onclick={close}>{i18n.t('common.cancel')}</Button>
 		<form method="POST" action="?/close" use:enhance={rowAction}>
+			<input type="hidden" name="dayId" value={dayId} />
 			<Button type="submit">
 				{i18n.t(
 					data.shareWarnings.length > 0 ? 'manage.share.closeAnyway' : 'manage.day.closeOrders'
@@ -437,6 +575,7 @@
 	{#snippet footer({ close })}
 		<Button variant="secondary" onclick={close}>{i18n.t('common.cancel')}</Button>
 		<form method="POST" action="?/reopenDay" use:enhance={rowAction}>
+			<input type="hidden" name="dayId" value={dayId} />
 			<Button type="submit">{i18n.t('manage.summary.reopen')}</Button>
 		</form>
 	{/snippet}
@@ -452,6 +591,7 @@
 	{#snippet footer({ close })}
 		<Button variant="secondary" onclick={close}>{i18n.t('common.cancel')}</Button>
 		<form method="POST" action="?/cancelDay" use:enhance={rowAction}>
+			<input type="hidden" name="dayId" value={dayId} />
 			<Button type="submit" variant="danger">{i18n.t('manage.cancel.confirm')}</Button>
 		</form>
 	{/snippet}

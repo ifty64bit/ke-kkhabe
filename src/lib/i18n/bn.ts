@@ -251,8 +251,12 @@ export const bn = {
 	'manage.day.reopenOrders': 'আবার অর্ডার খুলুন',
 	'manage.day.finalizeCta': 'হিসাব চূড়ান্ত করুন',
 
+	'manage.meal.label': 'আজকের খাবার',
+	'manage.meal.new': '+ নতুন খাবার',
 	'manage.start.pickItems': 'আজকের মেনু বেছে নিন',
 	'manage.start.pickMeal': 'কোন খাবার?',
+	'manage.start.other': 'অন্য…',
+	'manage.start.customLabel': 'খাবারের নাম',
 	'manage.start.submit': 'অর্ডার নেওয়া শুরু করুন',
 	'manage.start.error.none': 'অন্তত একটা আইটেম বেছে নিন।',
 	'manage.start.error.meal': 'কোন খাবার, সেটা বেছে নিন।',

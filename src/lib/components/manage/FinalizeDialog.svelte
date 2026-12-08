@@ -47,6 +47,7 @@
 
 	let {
 		open = $bindable(false),
+		dayId,
 		menu,
 		people,
 		existingPayments = null,
@@ -58,6 +59,7 @@
 		errorParams = {}
 	}: {
 		open?: boolean;
+		dayId: string;
 		menu: Menu[];
 		/** Members with order lines, in display order. */
 		people: Person[];
@@ -250,6 +252,7 @@
 			};
 		}}
 	>
+		<input type="hidden" name="dayId" value={dayId} />
 		<section>
 			<h3 class="text-sm font-semibold text-muted">{i18n.t('manage.finalize.itemsTitle')}</h3>
 			<div class="mt-2 flex flex-col gap-5">

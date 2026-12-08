@@ -21,10 +21,12 @@
 
 	let {
 		open = $bindable(false),
+		dayId,
 		member,
 		items
 	}: {
 		open?: boolean;
+		dayId: string;
 		/** The member whose order is being edited; null while the dialog is closed. */
 		member: Person | null;
 		items: Item[];
@@ -80,6 +82,7 @@
 		}}
 	>
 		<input type="hidden" name="userId" value={member?.id} />
+		<input type="hidden" name="dayId" value={dayId} />
 		<ul class="divide-y divide-border">
 			{#each offered as item (item.id)}
 				{@const name = item.name}

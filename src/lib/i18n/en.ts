@@ -255,8 +255,12 @@ export const en: Record<MessageKey, string> = {
 	'manage.day.reopenOrders': 'Reopen orders',
 	'manage.day.finalizeCta': 'Finalize the bill',
 
+	'manage.meal.label': "Today's meals",
+	'manage.meal.new': '+ New meal',
 	'manage.start.pickItems': "Pick today's menu",
 	'manage.start.pickMeal': 'Which meal?',
+	'manage.start.other': 'Other…',
+	'manage.start.customLabel': 'Meal name',
 	'manage.start.submit': 'Start taking orders',
 	'manage.start.error.none': 'Pick at least one item.',
 	'manage.start.error.meal': 'Pick which meal this is.',

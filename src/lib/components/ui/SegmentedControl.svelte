@@ -1,8 +1,16 @@
 <script lang="ts" generics="T extends string">
 	import type { Snippet } from 'svelte';
 	import { cn } from '#lib/utils/cn.ts';
+	import Badge, { type BadgeTone } from './Badge.svelte';
 
-	type Option = { value: T; label: string; icon?: Snippet };
+	type Option = {
+		value: T;
+		label: string;
+		icon?: Snippet;
+		/** Small status pill shown after the label. */
+		badge?: string;
+		badgeTone?: BadgeTone;
+	};
 
 	let {
 		value = $bindable(),
@@ -70,7 +78,14 @@
 			)}
 		>
 			{@render opt.icon?.()}
-			{#if !iconOnly}<span>{opt.label}</span>{/if}
+			{#if !iconOnly}
+				<span>{opt.label}</span>
+				{#if opt.badge}
+					<Badge tone={opt.badgeTone ?? 'neutral'} class="px-1.5 py-0 text-[0.65rem]">
+						{opt.badge}
+					</Badge>
+				{/if}
+			{/if}
 		</button>
 	{/each}
 </div>
