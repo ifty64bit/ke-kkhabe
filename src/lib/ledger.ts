@@ -7,7 +7,14 @@ import { parseTaka, type Poisha } from '#lib/money.ts';
  * (settle-up hints). No database or server imports.
  */
 
-export type LedgerDay = { id: string; date: string; deliveryFee: Poisha; discount?: Poisha };
+export type LedgerDay = {
+	id: string;
+	date: string;
+	/** Which meal of the date; defaults to breakfast. */
+	meal?: string;
+	deliveryFee: Poisha;
+	discount?: Poisha;
+};
 export type LedgerDayItem = { dayId: string; itemId: string; totalCost: Poisha | null };
 export type LedgerLine = {
 	dayId: string;
@@ -104,6 +111,7 @@ export type Transfer = { from: string; to: string; amount: Poisha };
 export type TransferDay = {
 	dayId: string;
 	date: string;
+	meal: string;
 	/** The part of this day the transfer pays for. */
 	amount: Poisha;
 	/** What the payer owed the receiver for this day in all. */
@@ -158,6 +166,9 @@ function splitDay(nets: Map<string, Poisha>): Transfer[] {
  */
 export function pairwiseSettlements(input: LedgerInput): Suggestion[] {
 	const dateOf = new Map(input.days.map((d) => [d.id, d.date]));
+	const mealOf = new Map(input.days.map((d) => [d.id, d.meal ?? 'breakfast']));
+	/** Position in `days`; meals on one date come in the order they were started. */
+	const orderOf = new Map(input.days.map((d, i) => [d.id, i]));
 	const key = (from: string, to: string) => `${from}\u0000${to}`;
 	/** Signed total each person owes another, by ordered pair. */
 	const owed = new Map<string, Poisha>();
@@ -194,12 +205,18 @@ export function pairwiseSettlements(input: LedgerInput): Suggestion[] {
 		const newestFirst = (flows.get(key(from, to)) ?? []).toSorted((x, y) => {
 			const dx = dateOf.get(x.dayId)!;
 			const dy = dateOf.get(y.dayId)!;
-			return dx < dy ? 1 : dx > dy ? -1 : x.dayId < y.dayId ? 1 : -1;
+			return dx < dy ? 1 : dx > dy ? -1 : orderOf.get(y.dayId)! - orderOf.get(x.dayId)!;
 		});
 		for (const f of newestFirst) {
 			if (left === 0) break;
 			const part = Math.min(f.amount, left);
-			days.push({ dayId: f.dayId, date: dateOf.get(f.dayId)!, amount: part, dayNet: f.amount });
+			days.push({
+				dayId: f.dayId,
+				date: dateOf.get(f.dayId)!,
+				meal: mealOf.get(f.dayId)!,
+				amount: part,
+				dayNet: f.amount
+			});
 			left -= part;
 		}
 		out.push({ from, to, amount, days });

@@ -124,14 +124,14 @@ describe('pairwiseSettlements', () => {
 				from: 'u2',
 				to: 'u3',
 				amount: 17500,
-				days: [{ dayId: 'd1', date: '2026-11-02', amount: 17500, dayNet: 17500 }]
+				days: [{ dayId: 'd1', date: '2026-11-02', meal: 'breakfast', amount: 17500, dayNet: 17500 }]
 			},
 			{ from: 'u2', to: 'u1', amount: 10000, days: [] },
 			{
 				from: 'u1',
 				to: 'u3',
 				amount: 2500,
-				days: [{ dayId: 'd1', date: '2026-11-02', amount: 2500, dayNet: 2500 }]
+				days: [{ dayId: 'd1', date: '2026-11-02', meal: 'breakfast', amount: 2500, dayNet: 2500 }]
 			}
 		]);
 	});
@@ -160,7 +160,7 @@ describe('pairwiseSettlements', () => {
 				from: 'e',
 				to: 'r',
 				amount: 5133,
-				days: [{ dayId: 'a', date: '2026-11-16', amount: 5133, dayNet: 5133 }]
+				days: [{ dayId: 'a', date: '2026-11-16', meal: 'breakfast', amount: 5133, dayNet: 5133 }]
 			},
 			{ from: 'r', to: 's', amount: 5000, days: [] }
 		]);
@@ -194,8 +194,8 @@ describe('pairwiseSettlements', () => {
 				to: 'payer',
 				amount: 10000,
 				days: [
-					{ dayId: 'c', date: '2026-11-03', amount: 6000, dayNet: 6000 },
-					{ dayId: 'b', date: '2026-11-02', amount: 4000, dayNet: 6000 }
+					{ dayId: 'c', date: '2026-11-03', meal: 'breakfast', amount: 6000, dayNet: 6000 },
+					{ dayId: 'b', date: '2026-11-02', meal: 'breakfast', amount: 4000, dayNet: 6000 }
 				]
 			}
 		]);
@@ -224,7 +224,39 @@ describe('pairwiseSettlements', () => {
 				from: 'p',
 				to: 'q',
 				amount: 2000,
-				days: [{ dayId: 'a', date: '2026-11-01', amount: 2000, dayNet: 5000 }]
+				days: [{ dayId: 'a', date: '2026-11-01', meal: 'breakfast', amount: 2000, dayNet: 5000 }]
+			}
+		]);
+	});
+
+	it('lists two meals on one date as separate days, latest-started first', () => {
+		// Ids sort opposite to start order, so the order must come from `days`, not the id.
+		const days = [
+			{ id: 'z-breakfast', date: '2026-12-08', meal: 'breakfast', deliveryFee: 0 },
+			{ id: 'a-lunch', date: '2026-12-08', meal: 'lunch', deliveryFee: 0 }
+		];
+		const run: LedgerInput = {
+			days,
+			items: days.map((d) => ({ dayId: d.id, itemId: 'x', totalCost: 4000 })),
+			lines: days.map((d) => ({ dayId: d.id, userId: 'p', itemId: 'x', finalQuantity: 12 })),
+			payments: days.map((d) => ({ dayId: d.id, userId: 'q', amount: 4000 })),
+			settlements: []
+		};
+		expect(pairwiseSettlements(run)).toEqual([
+			{
+				from: 'p',
+				to: 'q',
+				amount: 8000,
+				days: [
+					{ dayId: 'a-lunch', date: '2026-12-08', meal: 'lunch', amount: 4000, dayNet: 4000 },
+					{
+						dayId: 'z-breakfast',
+						date: '2026-12-08',
+						meal: 'breakfast',
+						amount: 4000,
+						dayNet: 4000
+					}
+				]
 			}
 		]);
 	});

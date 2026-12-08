@@ -5,7 +5,9 @@
 	import { formatQty } from '#lib/quantity.ts';
 
 	type Day = {
+		dayId: string;
 		date: string;
+		meal: string;
 		amount: Poisha;
 		dayNet: Poisha;
 		items: { name: string; quantity: number }[];
@@ -49,10 +51,10 @@
 	{#if days.length > 0}
 		<p class="mt-0.5 text-xs text-muted">{i18n.t('ledger.days.ordersOf', { name: eater })}</p>
 		<ul class="mt-3 divide-y divide-border text-sm">
-			{#each days as d (d.date)}
+			{#each days as d (d.dayId)}
 				<li class="py-2 first:pt-0 last:pb-0">
 					<p class="flex items-baseline justify-between gap-3">
-						<span class="font-medium">{i18n.day(d.date)}</span>
+						<span class="font-medium">{i18n.day(d.date)} · {i18n.meal(d.meal)}</span>
 						<span class="shrink-0 tabular-nums">
 							<Money value={d.amount} />
 							{#if d.amount < d.dayNet}

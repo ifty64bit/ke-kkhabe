@@ -80,7 +80,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		toName: personOf.get(t.to)?.name ?? t.to,
 		toImage: personOf.get(t.to)?.image ?? null,
 		days: t.days.map((d) => ({
+			dayId: d.dayId,
 			date: d.date,
+			meal: d.meal,
 			amount: d.amount,
 			dayNet: d.dayNet,
 			items: eaten.get(`${d.dayId}:${t.from}`) ?? []

@@ -12,9 +12,17 @@ import type { Db } from '#lib/server/db/index.ts';
 export async function computeLedger(db: Db) {
 	const [days, items, lines, payments, settlements] = await Promise.all([
 		db
-			.select({ id: day.id, date: day.date, deliveryFee: day.deliveryFee, discount: day.discount })
+			.select({
+				id: day.id,
+				date: day.date,
+				meal: day.meal,
+				deliveryFee: day.deliveryFee,
+				discount: day.discount
+			})
 			.from(day)
-			.where(eq(day.status, 'finalized')),
+			.where(eq(day.status, 'finalized'))
+			// Meals on one date stay in the order they were started.
+			.orderBy(day.date, day.createdAt),
 		db
 			.select({ dayId: dayItem.dayId, itemId: dayItem.itemId, totalCost: dayItem.totalCost })
 			.from(dayItem)
