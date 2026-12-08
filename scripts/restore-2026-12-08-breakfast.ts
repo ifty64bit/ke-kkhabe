@@ -10,7 +10,8 @@
  * Run after the meal migration (0004). Refuses to run if a breakfast already exists that date.
  *
  *   bun scripts/restore-2026-12-08-breakfast.ts --local
- *   bun scripts/restore-2026-12-08-breakfast.ts --remote    # asks, saves a Time Travel bookmark
+ *   bun scripts/restore-2026-12-08-breakfast.ts --remote          # asks, saves a Time Travel bookmark
+ *   bun scripts/restore-2026-12-08-breakfast.ts --remote --yes    # skip the question (e.g. from `!`)
  */
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
@@ -82,7 +83,7 @@ const lunch = one(
 	'lunch on that date (run the meal migration first)'
 );
 
-if (remote) {
+if (remote && !args.includes('--yes')) {
 	const rl = createInterface({ input: process.stdin, output: process.stdout });
 	const answer = await rl.question(
 		`\nRestore ${DATE} breakfast in production (lunch ${lunch.id} stays as is)? Type "restore": `
@@ -92,6 +93,8 @@ if (remote) {
 		console.log('Cancelled.');
 		process.exit(1);
 	}
+}
+if (remote) {
 	const info = wrangler(['d1', 'time-travel', 'info', DB, '--json']);
 	let bookmark: string | undefined;
 	try {
