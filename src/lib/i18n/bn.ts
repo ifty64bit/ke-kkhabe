@@ -59,6 +59,8 @@ export const bn = {
 	'today.receiptDelivery': 'ডেলিভারি, আপনার ভাগ',
 	'today.receiptDiscount': 'ছাড়, আপনার ভাগ',
 	'today.finalizedNone': 'আজ আপনার কোনো অর্ডার ছিল না।',
+	'today.mealFinalized': '{meal} · চূড়ান্ত · আপনার খরচ {amount}',
+	'today.mealFinalizedNone': '{meal} · চূড়ান্ত · অর্ডার ছিল না',
 	'today.awaitingApproval': '{count}টি পেমেন্ট আপনার অনুমোদনের অপেক্ষায়',
 	'today.awaitingApprovalCta': 'দেখুন',
 

@@ -14,11 +14,14 @@
 
 	let {
 		open = $bindable(false),
+		dayId,
 		items,
 		initial,
 		openShares = {}
 	}: {
 		open?: boolean;
+		/** The day this order belongs to; posted with the form so one meal's order can't touch another. */
+		dayId: string;
 		items: Item[];
 		/** Current quantities by item id (twelfths), used when changing an order. */
 		initial: Record<string, number>;
@@ -27,6 +30,8 @@
 	} = $props();
 
 	const i18n = useI18n();
+	// One dialog per meal card, so the submit button must target its own form.
+	const formId = $props.id();
 	const fromSaved = () => Object.fromEntries(items.map((i) => [i.id, initial[i.id] ?? 0]));
 
 	let qty = $state<Record<string, number>>(fromSaved());
@@ -51,7 +56,7 @@
 
 <Dialog bind:open title={i18n.t('order.title')} description={i18n.t('order.description')}>
 	<form
-		id="order-form"
+		id={formId}
 		method="POST"
 		action="?/order"
 		use:enhance={() => {
@@ -69,6 +74,7 @@
 			};
 		}}
 	>
+		<input type="hidden" name="dayId" value={dayId} />
 		<ul class="divide-y divide-border">
 			{#each offered as item (item.id)}
 				{@const name = item.name}
@@ -113,7 +119,7 @@
 
 	{#snippet footer({ close })}
 		<Button variant="secondary" onclick={close}>{i18n.t('common.cancel')}</Button>
-		<Button type="submit" form="order-form" disabled={total === 0} loading={saving}>
+		<Button type="submit" form={formId} disabled={total === 0} loading={saving}>
 			{i18n.t(isChange ? 'order.change' : 'order.submit')}
 		</Button>
 	{/snippet}

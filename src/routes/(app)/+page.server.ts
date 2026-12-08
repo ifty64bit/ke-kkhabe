@@ -5,7 +5,16 @@ import { dhakaToday } from '#lib/date.ts';
 import type { MessageKey } from '#lib/i18n/index.ts';
 import { breakdownForDay } from '#lib/server/charges.ts';
 import { computeLedger } from '#lib/server/ledger.ts';
-import { day, dayItem, item, orderLine, response, settlement } from '#lib/server/db/schema.ts';
+import {
+	day,
+	dayItem,
+	item,
+	orderLine,
+	response,
+	settlement,
+	type DayStatus
+} from '#lib/server/db/schema.ts';
+import { todaysDay, type Day } from '#lib/server/meals.ts';
 import { pricePerPiece } from '#lib/quantity.ts';
 import { openShares } from '#lib/sharing.ts';
 import { parseOrderForm } from '#lib/server/orders.ts';
@@ -13,20 +22,43 @@ import { vapidFromEnv } from '#lib/server/push/notify.ts';
 import type { Db } from '#lib/server/db/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-async function loadToday(db: Db, userId: string) {
-	const date = dhakaToday();
-	const [today] = await db.select().from(day).where(eq(day.date, date)).limit(1);
-	if (!today)
-		return {
-			date,
-			day: null,
-			items: [],
-			response: null,
-			lines: {} as Record<string, number>,
-			openShares: {} as Record<string, number>
-		};
+type MealItem = {
+	id: string;
+	name: string;
+	unitBn: string;
+	unitEn: string;
+	available: boolean;
+	totalCost: number | null;
+};
 
-	const [items, [mine], lines, others] = await Promise.all([
+type ReceiptLine = {
+	itemId: string;
+	quantity: number;
+	unitPrice: number;
+	amount: number;
+};
+
+type MealReceipt = {
+	lines: ReceiptLine[];
+	deliveryShare: number;
+	discountShare: number;
+	total: number;
+};
+
+/** One of today's meals, with everything the Today card needs to render its status. */
+export type MealToday = {
+	meal: string;
+	day: { id: string; status: DayStatus };
+	items: MealItem[];
+	response: { eating: boolean } | null;
+	lines: Record<string, number>;
+	openShares: Record<string, number>;
+	charge: number | null;
+	receipt: MealReceipt | null;
+};
+
+async function loadMeal(db: Db, userId: string, row: Day): Promise<MealToday> {
+	const [items, [answer], lines, others] = await Promise.all([
 		db
 			.select({
 				id: item.id,
@@ -38,12 +70,12 @@ async function loadToday(db: Db, userId: string) {
 			})
 			.from(dayItem)
 			.innerJoin(item, eq(item.id, dayItem.itemId))
-			.where(eq(dayItem.dayId, today.id))
+			.where(eq(dayItem.dayId, row.id))
 			.orderBy(item.name),
 		db
 			.select({ eating: response.eating })
 			.from(response)
-			.where(and(eq(response.dayId, today.id), eq(response.userId, userId)))
+			.where(and(eq(response.dayId, row.id), eq(response.userId, userId)))
 			.limit(1),
 		db
 			.select({
@@ -52,7 +84,7 @@ async function loadToday(db: Db, userId: string) {
 				finalQuantity: orderLine.finalQuantity12ths
 			})
 			.from(orderLine)
-			.where(and(eq(orderLine.dayId, today.id), eq(orderLine.userId, userId))),
+			.where(and(eq(orderLine.dayId, row.id), eq(orderLine.userId, userId))),
 		// Everyone else's orders, to show halves still open to share.
 		db
 			.select({
@@ -61,34 +93,72 @@ async function loadToday(db: Db, userId: string) {
 				quantity: orderLine.quantity12ths
 			})
 			.from(orderLine)
-			.where(and(eq(orderLine.dayId, today.id), ne(orderLine.userId, userId)))
+			.where(and(eq(orderLine.dayId, row.id), ne(orderLine.userId, userId)))
 	]);
 
+	const mine =
+		row.status === 'finalized' ? ((await breakdownForDay(db, row.id)).get(userId) ?? null) : null;
+	// Twelfths eaten per item that day, to show the per-piece price (total cost ÷ whole items bought).
+	const units = mine
+		? new Map(
+				(
+					await db
+						.select({
+							itemId: orderLine.itemId,
+							n: sql<number>`coalesce(sum(${orderLine.finalQuantity12ths}), 0)`.mapWith(Number)
+						})
+						.from(orderLine)
+						.where(eq(orderLine.dayId, row.id))
+						.groupBy(orderLine.itemId)
+				).map((r) => [r.itemId, r.n])
+			)
+		: null;
+	// Receipt lines: each item the viewer had, its per-piece price and their share of its cost.
+	const receipt = mine
+		? {
+				lines: items
+					.filter((i) => mine.items.has(i.id))
+					.map((i) => ({
+						itemId: i.id,
+						quantity: lines.find((l) => l.itemId === i.id)?.finalQuantity ?? 0,
+						unitPrice: pricePerPiece(i.totalCost ?? 0, units?.get(i.id) ?? 0),
+						amount: mine.items.get(i.id) ?? 0
+					})),
+				deliveryShare: mine.deliveryShare,
+				discountShare: mine.discountShare,
+				total: mine.total
+			}
+		: null;
+
 	return {
-		date,
-		day: { id: today.id, status: today.status },
+		meal: row.meal,
+		day: { id: row.id, status: row.status },
 		items,
-		response: mine ?? null,
+		response: answer ?? null,
 		lines: Object.fromEntries(
-			lines.map((l) => [
-				l.itemId,
-				today.status === 'finalized' ? (l.finalQuantity ?? 0) : l.quantity
-			])
+			lines.map((l) => [l.itemId, row.status === 'finalized' ? (l.finalQuantity ?? 0) : l.quantity])
 		) as Record<string, number>,
 		/** Item id to the part others left unclaimed (twelfths), while orders are open. */
 		openShares:
-			today.status === 'open'
+			row.status === 'open'
 				? Object.fromEntries(openShares(others))
-				: ({} as Record<string, number>)
+				: ({} as Record<string, number>),
+		charge: mine?.total ?? null,
+		receipt
 	};
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const meId = locals.user!.id;
-	const t = await loadToday(locals.db, meId);
-	// The viewer's own balance for the ledger link; the full ledger is computed once, on the server.
-	const [breakdown, ledger, [awaitingMe]] = await Promise.all([
-		t.day?.status === 'finalized' ? breakdownForDay(locals.db, t.day.id) : Promise.resolve(null),
+	const date = dhakaToday();
+	// Today's meals in creation order; drafts haven't been opened yet.
+	const [rows, ledger, [awaitingMe]] = await Promise.all([
+		locals.db
+			.select()
+			.from(day)
+			.where(and(eq(day.date, date), ne(day.status, 'draft')))
+			.orderBy(day.createdAt),
+		// The full ledger is computed once, not per meal.
 		computeLedger(locals.db),
 		locals.db
 			.select({ n: sql<number>`count(*)`.mapWith(Number) })
@@ -101,42 +171,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 				)
 			)
 	]);
-	const mine = breakdown?.get(meId) ?? null;
-	// Twelfths eaten per item that day, to show the per-piece price (total cost ÷ whole items bought).
-	const units = mine
-		? new Map(
-				(
-					await locals.db
-						.select({
-							itemId: orderLine.itemId,
-							n: sql<number>`coalesce(sum(${orderLine.finalQuantity12ths}), 0)`.mapWith(Number)
-						})
-						.from(orderLine)
-						.where(eq(orderLine.dayId, t.day!.id))
-						.groupBy(orderLine.itemId)
-				).map((r) => [r.itemId, r.n])
-			)
-		: null;
-	// Receipt lines: each item the viewer had, its per-piece price and their share of its cost.
-	const receipt = mine
-		? {
-				lines: t.items
-					.filter((i) => mine.items.has(i.id))
-					.map((i) => ({
-						itemId: i.id,
-						quantity: t.lines[i.id] ?? 0,
-						unitPrice: pricePerPiece(i.totalCost ?? 0, units?.get(i.id) ?? 0),
-						amount: mine.items.get(i.id) ?? 0
-					})),
-				deliveryShare: mine.deliveryShare,
-				discountShare: mine.discountShare,
-				total: mine.total
-			}
-		: null;
+	const meals = await Promise.all(rows.map((row) => loadMeal(locals.db, meId, row)));
 	return {
-		...t,
-		charge: mine?.total ?? null,
-		receipt,
+		date,
+		meals,
 		// Person to person, not netted: what I owe others and what others owe me.
 		myOwe: ledger.suggestions.filter((s) => s.from === meId).reduce((a, s) => a + s.amount, 0),
 		myOwed: ledger.suggestions.filter((s) => s.to === meId).reduce((a, s) => a + s.amount, 0),
@@ -145,11 +183,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 	};
 };
 
-/** Shared preconditions for changing today's answer. */
-async function openDay(db: Db) {
-	const [today] = await db.select().from(day).where(eq(day.date, dhakaToday())).limit(1);
-	if (!today) return { error: fail(409, { messageKey: 'order.error.noMenu' as MessageKey }) };
-	if (today.status !== 'open')
+/** Shared preconditions for changing one meal's answer. */
+async function openDay(db: Db, dayId: string) {
+	const today = await todaysDay(db, dayId);
+	if (!today || today.status !== 'open')
 		return { error: fail(409, { messageKey: 'order.error.closed' as MessageKey }) };
 	return { today };
 }
@@ -158,7 +195,8 @@ export const actions: Actions = {
 	order: async ({ locals, request }) => {
 		const db = locals.db;
 		const userId = locals.user!.id;
-		const { today, error } = await openDay(db);
+		const form = await request.formData();
+		const { today, error } = await openDay(db, String(form.get('dayId') ?? ''));
 		if (error) return error;
 
 		const offered = await db
@@ -167,7 +205,6 @@ export const actions: Actions = {
 			.where(and(eq(dayItem.dayId, today.id), eq(dayItem.available, true)));
 		const allowed = new Set(offered.map((o) => o.itemId));
 
-		const form = await request.formData();
 		const wanted = parseOrderForm(form, allowed);
 		if (!wanted) return fail(400, { messageKey: 'order.error.invalid' as MessageKey });
 		if (wanted.length === 0) return fail(400, { messageKey: 'order.error.empty' as MessageKey });
@@ -193,10 +230,11 @@ export const actions: Actions = {
 		return { saved: 'order' as const };
 	},
 
-	skip: async ({ locals }) => {
+	skip: async ({ locals, request }) => {
 		const db = locals.db;
 		const userId = locals.user!.id;
-		const { today, error } = await openDay(db);
+		const form = await request.formData();
+		const { today, error } = await openDay(db, String(form.get('dayId') ?? ''));
 		if (error) return error;
 
 		await db.batch([

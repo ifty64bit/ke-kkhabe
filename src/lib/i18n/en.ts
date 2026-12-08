@@ -61,6 +61,8 @@ export const en: Record<MessageKey, string> = {
 	'today.receiptDelivery': 'Delivery, your share',
 	'today.receiptDiscount': 'Discount, your share',
 	'today.finalizedNone': "You didn't order today.",
+	'today.mealFinalized': '{meal} · Final · Your cost {amount}',
+	'today.mealFinalizedNone': '{meal} · Final · No order',
 	'today.awaitingApproval': '{count} payment(s) waiting for your approval',
 	'today.awaitingApprovalCta': 'View',
 
