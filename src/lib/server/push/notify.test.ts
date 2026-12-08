@@ -77,7 +77,11 @@ describe('notify', () => {
 		await notify(
 			store,
 			null,
-			{ event: 'dayOpened', actorId: 'x', recipients: [{ userId: 'u1', data: { date: 'd' } }] },
+			{
+				event: 'dayOpened',
+				actorId: 'x',
+				recipients: [{ userId: 'u1', data: { dayId: 'd', meal: 'breakfast' } }]
+			},
 			{ send }
 		);
 		expect(send).not.toHaveBeenCalled();
@@ -93,8 +97,8 @@ describe('notify', () => {
 				event: 'dayOpened',
 				actorId: 'u1',
 				recipients: [
-					{ userId: 'u1', data: { date: 'd' } },
-					{ userId: 'u2', data: { date: 'd' } }
+					{ userId: 'u1', data: { dayId: 'd', meal: 'breakfast' } },
+					{ userId: 'u2', data: { dayId: 'd', meal: 'breakfast' } }
 				]
 			},
 			{ send: fakeSender({}).send }
@@ -107,7 +111,11 @@ describe('notify', () => {
 		await notify(
 			store,
 			vapid,
-			{ event: 'dayOpened', actorId: 'u1', recipients: [{ userId: 'u1', data: { date: 'd' } }] },
+			{
+				event: 'dayOpened',
+				actorId: 'u1',
+				recipients: [{ userId: 'u1', data: { dayId: 'd', meal: 'breakfast' } }]
+			},
 			{ send: fakeSender({}).send }
 		);
 		expect(calls.targets).toEqual([]);
@@ -126,8 +134,8 @@ describe('notify', () => {
 				event: 'dayOpened',
 				actorId: 'x',
 				recipients: [
-					{ userId: 'u1', data: { date: '2026-11-09' } },
-					{ userId: 'u2', data: { date: '2026-11-09' } }
+					{ userId: 'u1', data: { dayId: '2026-11-09', meal: 'breakfast' } },
+					{ userId: 'u2', data: { dayId: '2026-11-09', meal: 'breakfast' } }
 				]
 			},
 			{ send }
@@ -149,8 +157,8 @@ describe('notify', () => {
 				event: 'dayFinalized',
 				actorId: 'x',
 				recipients: [
-					{ userId: 'u1', data: { date: '2026-11-09', charge: 100 } },
-					{ userId: 'u2', data: { date: '2026-11-09', charge: 200 } }
+					{ userId: 'u1', data: { dayId: '2026-11-09', meal: 'breakfast', charge: 100 } },
+					{ userId: 'u2', data: { dayId: '2026-11-09', meal: 'breakfast', charge: 200 } }
 				]
 			},
 			{ send }
@@ -178,9 +186,9 @@ describe('notify', () => {
 				event: 'dayFinalized',
 				actorId: 'x',
 				recipients: [
-					{ userId: 'u1', data: { date: 'd', charge: 1 } },
-					{ userId: 'u2', data: { date: 'd', charge: 2 } },
-					{ userId: 'u3', data: { date: 'd', charge: 3 } }
+					{ userId: 'u1', data: { dayId: 'd', meal: 'breakfast', charge: 1 } },
+					{ userId: 'u2', data: { dayId: 'd', meal: 'breakfast', charge: 2 } },
+					{ userId: 'u3', data: { dayId: 'd', meal: 'breakfast', charge: 3 } }
 				]
 			},
 			{ send, now: () => now }
@@ -208,9 +216,9 @@ describe('notify', () => {
 					event: 'dayFinalized',
 					actorId: 'x',
 					recipients: [
-						{ userId: 'u1', data: { date: 'd', charge: 1 } },
-						{ userId: 'u2', data: { date: 'd', charge: 2 } },
-						{ userId: 'u3', data: { date: 'd', charge: 3 } }
+						{ userId: 'u1', data: { dayId: 'd', meal: 'breakfast', charge: 1 } },
+						{ userId: 'u2', data: { dayId: 'd', meal: 'breakfast', charge: 2 } },
+						{ userId: 'u3', data: { dayId: 'd', meal: 'breakfast', charge: 3 } }
 					]
 				},
 				{ send }
@@ -233,7 +241,11 @@ describe('notify', () => {
 			notify(
 				store,
 				vapid,
-				{ event: 'dayOpened', actorId: 'x', recipients: [{ userId: 'u1', data: { date: 'd' } }] },
+				{
+					event: 'dayOpened',
+					actorId: 'x',
+					recipients: [{ userId: 'u1', data: { dayId: 'd', meal: 'breakfast' } }]
+				},
 				{ send: fakeSender({}).send }
 			)
 		).resolves.toBeUndefined();
@@ -245,7 +257,11 @@ describe('notify', () => {
 		await notify(
 			opened.store,
 			vapid,
-			{ event: 'dayOpened', actorId: 'x', recipients: [{ userId: 'u1', data: { date: 'd' } }] },
+			{
+				event: 'dayOpened',
+				actorId: 'x',
+				recipients: [{ userId: 'u1', data: { dayId: 'd', meal: 'breakfast' } }]
+			},
 			{ send: openedSend.send }
 		);
 		expect(openedSend.calls[0].urgency).toBe('high');
@@ -258,7 +274,7 @@ describe('notify', () => {
 			{
 				event: 'dayFinalized',
 				actorId: 'x',
-				recipients: [{ userId: 'u1', data: { date: 'd', charge: 1 } }]
+				recipients: [{ userId: 'u1', data: { dayId: 'd', meal: 'breakfast', charge: 1 } }]
 			},
 			{ send: finalizedSend.send }
 		);

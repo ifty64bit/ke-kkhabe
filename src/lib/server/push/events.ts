@@ -2,8 +2,8 @@ export type PushEvent =
 	'dayOpened' | 'dayFinalized' | 'settlementPending' | 'settlementDecided' | 'foodArrived';
 
 export type PushData = {
-	dayOpened: { date: string };
-	dayFinalized: { date: string; charge: number };
+	dayOpened: { dayId: string; meal: string };
+	dayFinalized: { dayId: string; meal: string; charge: number };
 	settlementPending: { id: string; fromName: string; amount: number };
 	settlementDecided: {
 		id: string;
@@ -12,7 +12,7 @@ export type PushData = {
 		approved: boolean;
 		reason: string | null;
 	};
-	foodArrived: { date: string };
+	foodArrived: { dayId: string; meal: string };
 };
 
 export type NotifyRequest<E extends PushEvent = PushEvent> = {

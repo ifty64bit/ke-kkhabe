@@ -25,14 +25,19 @@ export function decidedRecipient(
 
 export function finalizedRecipients(
 	charges: Map<string, number>,
-	date: string
+	d: { id: string; meal: string }
 ): NotifyRequest<'dayFinalized'>['recipients'] {
-	return [...charges.entries()].map(([userId, charge]) => ({ userId, data: { date, charge } }));
+	return [...charges.entries()].map(([userId, charge]) => ({
+		userId,
+		data: { dayId: d.id, meal: d.meal, charge }
+	}));
 }
 
 export function arrivedRecipients(
 	responses: { userId: string; eating: boolean }[],
-	date: string
+	d: { id: string; meal: string }
 ): NotifyRequest<'foodArrived'>['recipients'] {
-	return responses.filter((r) => r.eating).map((r) => ({ userId: r.userId, data: { date } }));
+	return responses
+		.filter((r) => r.eating)
+		.map((r) => ({ userId: r.userId, data: { dayId: d.id, meal: d.meal } }));
 }

@@ -1,4 +1,5 @@
 import { translate, type Locale } from '#lib/i18n/index.ts';
+import { mealLabel } from '#lib/meal.ts';
 import { formatTaka } from '#lib/money.ts';
 import type { PushData, PushEvent, PushMessage } from './events.ts';
 
@@ -12,20 +13,20 @@ export function buildMessage<E extends PushEvent>(
 			const d = data as PushData['dayOpened'];
 			return {
 				title: translate(locale, 'push.dayOpened.title'),
-				body: translate(locale, 'push.dayOpened.body'),
+				body: translate(locale, 'push.dayOpened.body', { meal: mealLabel(d.meal, locale) }),
 				url: '/',
-				tag: `day-${d.date}`
+				tag: `day-${d.dayId}`
 			};
 		}
 		case 'dayFinalized': {
 			const d = data as PushData['dayFinalized'];
 			return {
-				title: translate(locale, 'push.dayFinalized.title'),
+				title: translate(locale, 'push.dayFinalized.title', { meal: mealLabel(d.meal, locale) }),
 				body: translate(locale, 'push.dayFinalized.body', {
 					amount: formatTaka(d.charge, locale)
 				}),
 				url: '/ledger',
-				tag: `bill-${d.date}`
+				tag: `bill-${d.dayId}`
 			};
 		}
 		case 'settlementPending': {
@@ -63,10 +64,10 @@ export function buildMessage<E extends PushEvent>(
 		case 'foodArrived': {
 			const d = data as PushData['foodArrived'];
 			return {
-				title: translate(locale, 'push.foodArrived.title'),
+				title: translate(locale, 'push.foodArrived.title', { meal: mealLabel(d.meal, locale) }),
 				body: translate(locale, 'push.foodArrived.body'),
 				url: '/',
-				tag: `arrived-${d.date}`
+				tag: `arrived-${d.dayId}`
 			};
 		}
 	}

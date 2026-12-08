@@ -301,7 +301,7 @@ export const actions: Actions = {
 			{
 				event: 'dayOpened',
 				actorId: me.id,
-				recipients: members.map((m) => ({ userId: m.id, data: { date } }))
+				recipients: members.map((m) => ({ userId: m.id, data: { dayId, meal: 'breakfast' } }))
 			}
 		);
 		return { saved: true };
@@ -440,7 +440,7 @@ export const actions: Actions = {
 					.select({ userId: response.userId, eating: response.eating })
 					.from(response)
 					.where(eq(response.dayId, today.id)),
-				today.date
+				{ id: today.id, meal: today.meal }
 			)
 		}));
 		return { saved: true };
@@ -693,7 +693,10 @@ export const actions: Actions = {
 		queueNotify({ locals }, async () => ({
 			event: 'dayFinalized',
 			actorId: me.id,
-			recipients: finalizedRecipients(await chargesForDay(db, today.id), today.date)
+			recipients: finalizedRecipients(await chargesForDay(db, today.id), {
+				id: today.id,
+				meal: today.meal
+			})
 		}));
 		return { saved: true };
 	},

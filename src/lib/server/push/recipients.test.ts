@@ -27,22 +27,22 @@ describe('recipients', () => {
 		]);
 	});
 
-	it('finalized: one recipient per charged member with their own charge', () => {
+	it('finalized: one recipient per charged member with their own charge and the meal', () => {
 		expect(
 			finalizedRecipients(
 				new Map([
 					['u1', 8500],
 					['u2', 4250]
 				]),
-				'2026-11-09'
+				{ id: 'd1', meal: 'lunch' }
 			)
 		).toEqual([
-			{ userId: 'u1', data: { date: '2026-11-09', charge: 8500 } },
-			{ userId: 'u2', data: { date: '2026-11-09', charge: 4250 } }
+			{ userId: 'u1', data: { dayId: 'd1', meal: 'lunch', charge: 8500 } },
+			{ userId: 'u2', data: { dayId: 'd1', meal: 'lunch', charge: 4250 } }
 		]);
 	});
 
-	it('arrived: only members who said they are eating', () => {
+	it('arrived: only members who said they are eating, with the meal', () => {
 		expect(
 			arrivedRecipients(
 				[
@@ -50,11 +50,11 @@ describe('recipients', () => {
 					{ userId: 'u2', eating: false },
 					{ userId: 'u3', eating: true }
 				],
-				'2026-11-09'
+				{ id: 'd1', meal: 'lunch' }
 			)
 		).toEqual([
-			{ userId: 'u1', data: { date: '2026-11-09' } },
-			{ userId: 'u3', data: { date: '2026-11-09' } }
+			{ userId: 'u1', data: { dayId: 'd1', meal: 'lunch' } },
+			{ userId: 'u3', data: { dayId: 'd1', meal: 'lunch' } }
 		]);
 	});
 });

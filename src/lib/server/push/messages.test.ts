@@ -3,22 +3,26 @@ import { formatTaka } from '#lib/money.ts';
 import { buildMessage } from './messages.ts';
 
 describe('buildMessage', () => {
-	it('dayOpened links home, tagged by date', () => {
-		expect(buildMessage('dayOpened', { date: '2026-11-09' }, 'en')).toEqual({
-			title: 'Breakfast is open',
-			body: 'Will you eat today? Order now',
-			url: '/',
-			tag: 'day-2026-11-09'
-		});
+	it('dayOpened names the meal, links home, tagged by day', () => {
+		const bn = buildMessage('dayOpened', { dayId: 'd1', meal: 'lunch' }, 'bn');
+		expect(bn).toMatchObject({ title: 'আজ খাবেন?', url: '/', tag: 'day-d1' });
+		expect(bn.body).toContain('দুপুরের খাবার');
+
+		const en = buildMessage('dayOpened', { dayId: 'd1', meal: 'lunch' }, 'en');
+		expect(en).toMatchObject({ url: '/', tag: 'day-d1' });
+		expect(en.body).toContain('Lunch');
 	});
 
-	it('dayFinalized formats the charge per locale', () => {
-		const en = buildMessage('dayFinalized', { date: '2026-11-09', charge: 8500 }, 'en');
-		expect(en).toMatchObject({ url: '/ledger', tag: 'bill-2026-11-09' });
+	it('dayFinalized names the meal and formats the charge per locale', () => {
+		const en = buildMessage('dayFinalized', { dayId: 'd1', meal: 'lunch', charge: 8500 }, 'en');
+		expect(en).toMatchObject({ url: '/ledger', tag: 'bill-d1' });
+		expect(en.title).toContain('Lunch');
 		expect(en.body).toBe(`Your charge: ${formatTaka(8500, 'en')}`);
-		expect(buildMessage('dayFinalized', { date: '2026-11-09', charge: 8500 }, 'bn').body).toBe(
-			`আপনার খরচ: ${formatTaka(8500, 'bn')}`
-		);
+
+		const bn = buildMessage('dayFinalized', { dayId: 'd1', meal: 'lunch', charge: 8500 }, 'bn');
+		expect(bn.tag).toBe('bill-d1');
+		expect(bn.title).toContain('দুপুরের খাবার');
+		expect(bn.body).toBe(`আপনার খরচ: ${formatTaka(8500, 'bn')}`);
 	});
 
 	it('settlementPending names the payer and links to the ledger', () => {
@@ -66,16 +70,23 @@ describe('buildMessage', () => {
 		expect(withReason.tag).toBe('settlement-s1');
 	});
 
-	it('foodArrived opens home with high-priority tag per day, in both locales', () => {
-		expect(buildMessage('foodArrived', { date: '2026-11-09' }, 'en')).toEqual({
-			title: 'Breakfast is here',
-			body: 'Come and get it',
-			url: '/',
-			tag: 'arrived-2026-11-09'
-		});
-		expect(buildMessage('foodArrived', { date: '2026-11-09' }, 'bn')).toMatchObject({
-			title: 'নাস্তা চলে এসেছে',
-			body: 'এসে নিয়ে যান'
-		});
+	it('foodArrived names the meal, opens home, tagged per day, in both locales', () => {
+		const en = buildMessage('foodArrived', { dayId: 'd1', meal: 'lunch' }, 'en');
+		expect(en).toMatchObject({ body: 'Come and get it', url: '/', tag: 'arrived-d1' });
+		expect(en.title).toContain('Lunch');
+
+		const bn = buildMessage('foodArrived', { dayId: 'd1', meal: 'lunch' }, 'bn');
+		expect(bn).toMatchObject({ body: 'এসে নিয়ে যান', url: '/', tag: 'arrived-d1' });
+		expect(bn.title).toContain('দুপুরের খাবার');
+	});
+
+	it('shows a custom meal name verbatim', () => {
+		expect(buildMessage('dayOpened', { dayId: 'd2', meal: 'Iftar' }, 'en').body).toContain('Iftar');
+		expect(buildMessage('foodArrived', { dayId: 'd2', meal: 'Iftar' }, 'bn').title).toContain(
+			'Iftar'
+		);
+		expect(
+			buildMessage('dayFinalized', { dayId: 'd2', meal: 'Iftar', charge: 100 }, 'bn').title
+		).toContain('Iftar');
 	});
 });
